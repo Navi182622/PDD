@@ -9,3 +9,9 @@ build/
 coverage/
 logs/
 *.log
+
+# Compiled JS in TS src directories
+backend/src/**/*.js
+backend/src/**/*.d.ts
+backend/src/**/*.map
+
