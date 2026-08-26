@@ -26,6 +26,7 @@ import com.navi.smartai.expensetracker.ui.components.AIInsightCard
 import com.navi.smartai.expensetracker.ui.components.TransactionItemCard
 import com.navi.smartai.expensetracker.ui.theme.*
 import com.navi.smartai.expensetracker.ui.viewmodel.HomeViewModel
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -105,7 +106,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "₹${String.format("%,.0f", budget.totalBalance)}",
+                            text = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalBalance)}",
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
@@ -124,7 +125,7 @@ fun HomeScreen(
                 // Income Card
                 MetricCard(
                     title = "Income",
-                    amount = "₹${String.format("%,.0f", budget.totalIncome)}",
+                    amount = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalIncome)}",
                     icon = Icons.Default.ArrowUpward,
                     iconColor = IncomeGreen,
                     bgColor = IncomeGreenLight,
@@ -134,7 +135,7 @@ fun HomeScreen(
                 // Expenses Card
                 MetricCard(
                     title = "Expenses",
-                    amount = "₹${String.format("%,.0f", budget.totalExpenses)}",
+                    amount = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)}",
                     icon = Icons.Default.ArrowDownward,
                     iconColor = ExpenseRed,
                     bgColor = ExpenseRedLight,
@@ -144,7 +145,7 @@ fun HomeScreen(
                 // Budget Card
                 MetricCard(
                     title = "Budget",
-                    amount = "₹${String.format("%,.0f", budget.budgetLimit)}",
+                    amount = "₹${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)}",
                     icon = Icons.Default.AccountBalance,
                     iconColor = IndigoPrimary,
                     bgColor = IndigoPrimary.copy(alpha = 0.1f),
@@ -200,7 +201,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "₹${String.format("%,.0f", budget.totalExpenses)} of ₹${String.format("%,.0f", budget.budgetLimit)} limit spent",
+                        text = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)} of ₹${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)} limit spent",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

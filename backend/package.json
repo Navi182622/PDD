@@ -5,9 +5,13 @@
   "main": "index.js",
   "scripts": {
     "dev": "npx tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "npm run typecheck && tsc",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "start": "node dist/index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   },
   "keywords": [],
   "author": "",
@@ -15,18 +19,20 @@
   "type": "commonjs",
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
+    "@types/multer": "^2.2.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "multer": "^2.2.0",
     "pg": "^8.23.0",
-    "supabase": "^2.115.0"
+    "supabase": "^2.115.0",
+    "typescript": "^7.0.2",
+    "ts-node": "^10.9.2"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.2.0",
-    "nodemon": "^3.1.14",
-    "ts-node": "^10.9.2",
-    "typescript": "^7.0.2"
+    "nodemon": "^3.1.14"
   }
 }

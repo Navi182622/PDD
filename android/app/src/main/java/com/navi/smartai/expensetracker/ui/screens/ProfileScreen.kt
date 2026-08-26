@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -30,6 +31,18 @@ fun ProfileScreen(
 ) {
     val uiState by profileViewModel.uiState.collectAsState()
     val user = uiState.userProfile
+    var showCurrencyDialog by remember { mutableStateOf(false) }
+
+    if (showCurrencyDialog) {
+        CurrencySelectionDialog(
+            currentCurrency = user.currency,
+            onDismiss = { showCurrencyDialog = false },
+            onCurrencySelected = {
+                profileViewModel.onCurrencyChange(it)
+                showCurrencyDialog = false
+            }
+        )
+    }
 
     LazyColumn(
         modifier = modifier
@@ -109,7 +122,7 @@ fun ProfileScreen(
                     icon = Icons.Outlined.AttachMoney,
                     title = "Currency",
                     subtitle = user.currency,
-                    onClick = { /* Currency dialog */ }
+                    onClick = { showCurrencyDialog = true }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 SettingSwitchRow(
@@ -140,7 +153,7 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AppThemeMode.values().forEach { mode ->
+                        AppThemeMode.entries.forEach { mode ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -183,7 +196,7 @@ fun ProfileScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 SettingRow(
-                    icon = Icons.Outlined.Logout,
+                    icon = Icons.AutoMirrored.Outlined.Logout,
                     title = "Logout",
                     titleColor = ExpenseRed,
                     iconColor = ExpenseRed,
@@ -341,4 +354,45 @@ private fun SettingSwitchRow(
             onCheckedChange = onCheckedChange
         )
     }
+}
+
+@Composable
+private fun CurrencySelectionDialog(
+    currentCurrency: String,
+    onDismiss: () -> Unit,
+    onCurrencySelected: (String) -> Unit
+) {
+    val currencies = listOf("INR (₹)", "USD ($)", "EUR (€)", "GBP (£)", "JPY (¥)")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select Currency") },
+        text = {
+            Column {
+                currencies.forEach { currency ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (currency == currentCurrency) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = currency == currentCurrency,
+                            onClick = { onCurrencySelected(currency) }
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(text = currency, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }

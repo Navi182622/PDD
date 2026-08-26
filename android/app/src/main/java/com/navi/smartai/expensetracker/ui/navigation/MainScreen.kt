@@ -14,10 +14,12 @@ import com.navi.smartai.expensetracker.ui.viewmodel.AuthViewModel
 import com.navi.smartai.expensetracker.ui.viewmodel.ProfileViewModel
 
 @Composable
-fun MainAppScreen() {
+fun MainAppScreen(
+    authViewModel: AuthViewModel = viewModel()
+) {
     val navController = rememberNavController()
-    val authViewModel: AuthViewModel = viewModel()
     val profileViewModel: ProfileViewModel = viewModel()
+
 
     val profileUiState by profileViewModel.uiState.collectAsState()
     val currentThemeMode = profileUiState.userProfile.themeMode

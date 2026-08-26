@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +23,8 @@ import com.navi.smartai.expensetracker.ui.theme.ExpenseRed
 import com.navi.smartai.expensetracker.ui.theme.ExpenseRedLight
 import com.navi.smartai.expensetracker.ui.theme.IncomeGreen
 import com.navi.smartai.expensetracker.ui.theme.IncomeGreenLight
+
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,7 +107,7 @@ fun TransactionItemCard(
                     val amountColor = if (transaction.type == TransactionType.INCOME) IncomeGreen else ExpenseRed
 
                     Text(
-                        text = "$prefix₹${String.format("%.0f", transaction.amount)}",
+                        text = "$prefix₹${String.format(Locale.getDefault(), "%,.0f", transaction.amount)}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = amountColor
@@ -158,11 +162,11 @@ fun getCategoryIcon(category: ExpenseCategory): ImageVector {
         ExpenseCategory.FOOD -> Icons.Default.Fastfood
         ExpenseCategory.TRANSPORT -> Icons.Default.DirectionsCar
         ExpenseCategory.SHOPPING -> Icons.Default.ShoppingBag
-        ExpenseCategory.BILLS -> Icons.Default.ReceiptLong
+        ExpenseCategory.BILLS -> Icons.AutoMirrored.Filled.ReceiptLong
         ExpenseCategory.ENTERTAINMENT -> Icons.Default.Movie
         ExpenseCategory.SALARY -> Icons.Default.Payments
         ExpenseCategory.FREELANCE -> Icons.Default.Work
-        ExpenseCategory.INVESTMENT -> Icons.Default.TrendingUp
+        ExpenseCategory.INVESTMENT -> Icons.AutoMirrored.Filled.TrendingUp
         ExpenseCategory.GIFT -> Icons.Default.CardGiftcard
         ExpenseCategory.OTHER -> Icons.Default.Category
     }

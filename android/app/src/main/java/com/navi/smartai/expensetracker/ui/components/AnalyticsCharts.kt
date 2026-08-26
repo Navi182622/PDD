@@ -184,8 +184,9 @@ fun CategoryDonutChart(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val totalCategorySum = breakdowns.sumOf { it.amount }
                         Text(
-                            text = "₹16.7K",
+                            text = "₹${String.format(java.util.Locale.getDefault(), "%,.0f", totalCategorySum)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

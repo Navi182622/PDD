@@ -1,115 +1,154 @@
 'use client'
 
-import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { Smartphone, ArrowRight, Loader2, Wallet } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Smartphone, ArrowRight, Loader2, Wallet, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
 
 export default function LoginPage() {
-  const [phone, setPhone] = useState('')
+  const [countryCode, setCountryCode] = useState('+91')
+  const [phoneNumber, setPhoneNumber] = useState('')
   const [otp, setOtp] = useState('')
   const [step, setStep] = useState<'INITIAL' | 'OTP'>('INITIAL')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  
-  const supabase = createClient()
+  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [countdown, setCountdown] = useState(0)
+
   const router = useRouter()
+  const { signInWithGoogle, signInWithPhone, verifyPhoneOtp } = useAuth()
+
+  useEffect(() => {
+    let timer: NodeJS.Timeout
+    if (countdown > 0) {
+      timer = setTimeout(() => setCountdown(countdown - 1), 1000)
+    }
+    return () => clearTimeout(timer)
+  }, [countdown])
+
+  const getFullPhoneNumber = () => {
+    const raw = phoneNumber.trim().replace(/\D/g, '')
+    const cleanCode = countryCode.trim()
+    return `${cleanCode}${raw}`
+  }
 
   const handleGoogleLogin = async () => {
     setLoading(true)
     setError(null)
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    })
-
-    if (error) {
-      setError(error.message)
+    setSuccessMsg(null)
+    const { error: authErr } = await signInWithGoogle()
+    if (authErr) {
+      setError(authErr.message)
       setLoading(false)
     }
   }
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!phone) return
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    const fullPhone = getFullPhoneNumber()
+
+    if (phoneNumber.trim().length < 7) {
+      setError('Please enter a valid phone number')
+      return
+    }
 
     setLoading(true)
     setError(null)
+    setSuccessMsg(null)
 
-    // Ensure phone has country code
-    const formattedPhone = phone.startsWith('+') ? phone : `+${phone}`
+    const { error: sendErr } = await signInWithPhone(fullPhone)
 
-    const { error } = await supabase.auth.signInWithOtp({
-      phone: formattedPhone,
-    })
-
-    if (error) {
-      setError(error.message)
+    if (sendErr) {
+      // Provide user-friendly guidance for Twilio SMS error
+      let msg = sendErr.message
+      if (msg.includes('No Twilio trial phone number') || msg.includes('verified recipient')) {
+        msg = 'SMS Provider Notice: On trial accounts, SMS can only be sent to verified phone numbers.'
+      }
+      setError(msg)
       setLoading(false)
     } else {
+      setSuccessMsg(`Verification code dispatched to ${fullPhone}`)
       setStep('OTP')
+      setCountdown(30)
       setLoading(false)
     }
   }
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!otp || !phone) return
+    if (!otp || otp.trim().length < 6) {
+      setError('Please enter the full 6-digit verification code')
+      return
+    }
 
     setLoading(true)
     setError(null)
 
-    const formattedPhone = phone.startsWith('+') ? phone : `+${phone}`
+    const fullPhone = getFullPhoneNumber()
+    const { error: verifyErr } = await verifyPhoneOtp(fullPhone, otp.trim())
 
-    const { error } = await supabase.auth.verifyOtp({
-      phone: formattedPhone,
-      token: otp,
-      type: 'sms',
-    })
-
-    if (error) {
-      setError(error.message)
+    if (verifyErr) {
+      setError(verifyErr.message || 'Invalid verification code. Please check and try again.')
       setLoading(false)
     } else {
-      router.push('/dashboard')
+      router.push('/')
     }
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-background">
+    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-background relative overflow-hidden">
       <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-background to-background"></div>
       
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
         className="w-full max-w-md z-10"
       >
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 text-primary mb-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 text-primary mb-4 shadow-sm border border-primary/20">
             <Wallet size={32} />
           </div>
-          <h1 className="text-3xl font-bold tracking-tight">Welcome Back</h1>
-          <p className="text-muted-foreground mt-2">Sign in to manage your expenses smartly</p>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">Smart AI Expense Tracker</h1>
+          <p className="text-muted-foreground mt-2 text-sm">Secure, AI-powered financial management</p>
         </div>
 
-        <div className="bg-card border shadow-xl rounded-2xl p-6 md:p-8">
-          {error && (
-            <div className="mb-6 p-4 rounded-lg bg-red-500/10 text-red-500 text-sm font-medium text-center">
-              {error}
-            </div>
-          )}
+        <div className="bg-card border border-border shadow-xl rounded-2xl p-6 md:p-8 backdrop-blur-sm">
+          <AnimatePresence mode="wait">
+            {error && (
+              <motion.div 
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-sm flex items-start gap-3"
+              >
+                <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </motion.div>
+            )}
+
+            {successMsg && !error && (
+              <motion.div 
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-start gap-3"
+              >
+                <CheckCircle2 className="w-5 h-5 flex-shrink-0 mt-0.5" />
+                <span>{successMsg}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {step === 'INITIAL' ? (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <button
                 onClick={handleGoogleLogin}
                 disabled={loading}
-                className="w-full flex items-center justify-center gap-3 bg-white text-black hover:bg-gray-50 h-12 rounded-xl font-medium transition-colors disabled:opacity-50 border border-gray-200"
+                className="w-full flex items-center justify-center gap-3 bg-white text-gray-900 hover:bg-gray-50 h-12 rounded-xl font-medium transition-all disabled:opacity-50 border border-gray-300 shadow-sm cursor-pointer"
               >
-                {loading ? <Loader2 className="animate-spin" size={20} /> : (
+                {loading ? <Loader2 className="animate-spin text-gray-700" size={20} /> : (
                   <svg className="w-5 h-5" viewBox="0 0 24 24">
                     <path
                       d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -134,35 +173,50 @@ export default function LoginPage() {
 
               <div className="relative flex items-center py-2">
                 <div className="flex-grow border-t border-border"></div>
-                <span className="flex-shrink-0 mx-4 text-muted-foreground text-sm">or</span>
+                <span className="flex-shrink-0 mx-4 text-muted-foreground text-xs uppercase tracking-wider font-semibold">Or with mobile</span>
                 <div className="flex-grow border-t border-border"></div>
               </div>
 
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>
                   <label className="text-sm font-medium mb-1.5 block text-foreground">Phone Number</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                      <Smartphone className="h-5 w-5 text-muted-foreground" />
+                  <div className="flex gap-2">
+                    <select
+                      value={countryCode}
+                      onChange={(e) => setCountryCode(e.target.value)}
+                      className="w-24 px-2 h-12 bg-background border border-border rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary focus:outline-none transition-all cursor-pointer"
+                    >
+                      <option value="+91">🇮🇳 +91</option>
+                      <option value="+1">🇺🇸 +1</option>
+                      <option value="+44">🇬🇧 +44</option>
+                      <option value="+61">🇦🇺 +61</option>
+                      <option value="+81">🇯🇵 +81</option>
+                    </select>
+
+                    <div className="relative flex-1">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <Smartphone className="h-5 w-5 text-muted-foreground" />
+                      </div>
+                      <input
+                        type="tel"
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        placeholder="98765 43210"
+                        className="w-full pl-10 pr-4 h-12 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm font-medium"
+                        required
+                      />
                     </div>
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+1 555 000 0000"
-                      className="w-full pl-10 pr-4 h-12 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all"
-                      required
-                    />
                   </div>
                 </div>
+
                 <button
                   type="submit"
-                  disabled={loading || !phone}
-                  className="w-full h-12 bg-primary text-primary-foreground rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-primary/90 transition-all disabled:opacity-50"
+                  disabled={loading || phoneNumber.trim().length < 7}
+                  className="w-full h-12 bg-primary text-primary-foreground rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-primary/90 transition-all disabled:opacity-50 shadow-md cursor-pointer"
                 >
                   {loading ? <Loader2 className="animate-spin" size={20} /> : (
                     <>
-                      Send OTP <ArrowRight size={18} />
+                      Send Real SMS OTP <ArrowRight size={18} />
                     </>
                   )}
                 </button>
@@ -170,28 +224,33 @@ export default function LoginPage() {
             </div>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-6">
-              <div className="text-center mb-6">
+              <div className="text-center mb-4">
                 <p className="text-sm text-muted-foreground">
-                  We sent a code to <span className="font-semibold text-foreground">{phone}</span>
+                  Verification code dispatched to <span className="font-semibold text-foreground">{getFullPhoneNumber()}</span>
                 </p>
                 <button 
                   type="button"
-                  onClick={() => setStep('INITIAL')}
-                  className="text-xs text-primary mt-2 hover:underline"
+                  onClick={() => {
+                    setStep('INITIAL')
+                    setError(null)
+                    setSuccessMsg(null)
+                  }}
+                  className="text-xs text-primary mt-2 hover:underline cursor-pointer font-medium"
                 >
                   Change phone number
                 </button>
               </div>
 
               <div>
-                <label className="text-sm font-medium mb-1.5 block text-foreground">Verification Code</label>
+                <label className="text-sm font-medium mb-1.5 block text-foreground text-center">Enter 6-Digit Code</label>
                 <input
                   type="text"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
-                  className="w-full px-4 h-12 text-center text-2xl tracking-[0.5em] bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                  className="w-full px-4 h-14 text-center text-2xl tracking-[0.5em] font-mono bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all shadow-inner"
                   maxLength={6}
+                  autoFocus
                   required
                 />
               </div>
@@ -199,23 +258,36 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading || otp.length < 6}
-                className="w-full h-12 bg-primary text-primary-foreground rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-primary/90 transition-all disabled:opacity-50"
+                className="w-full h-12 bg-primary text-primary-foreground rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-primary/90 transition-all disabled:opacity-50 shadow-md cursor-pointer"
               >
-                {loading ? <Loader2 className="animate-spin" size={20} /> : 'Verify Code'}
+                {loading ? <Loader2 className="animate-spin" size={20} /> : 'Verify Code & Sign In'}
               </button>
               
-              <button
-                type="button"
-                onClick={handleSendOtp}
-                disabled={loading}
-                className="w-full h-10 text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
-              >
-                Resend Code
-              </button>
+              <div className="text-center pt-2">
+                {countdown > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Resend code available in <span className="font-semibold text-foreground">{countdown}s</span>
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSendOtp()}
+                    disabled={loading}
+                    className="text-xs text-primary hover:underline font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw size={14} /> Resend SMS OTP
+                  </button>
+                )}
+              </div>
             </form>
           )}
         </div>
+
+        <p className="text-center text-xs text-muted-foreground mt-6">
+          Secured by Supabase Authentication & PostgreSQL Row Level Security
+        </p>
       </motion.div>
     </div>
   )
 }
+

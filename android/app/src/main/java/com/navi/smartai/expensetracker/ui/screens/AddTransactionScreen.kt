@@ -147,7 +147,7 @@ fun AddTransactionScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(ExpenseCategory.values().filterNot {
+                    items(ExpenseCategory.entries.filterNot {
                         it == ExpenseCategory.SALARY || it == ExpenseCategory.FREELANCE || it == ExpenseCategory.INVESTMENT
                     }) { cat ->
                         FilterChip(
@@ -187,7 +187,7 @@ fun AddTransactionScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    PaymentMethod.values().forEach { method ->
+                    PaymentMethod.entries.forEach { method ->
                         FilterChip(
                             selected = uiState.paymentMethod == method,
                             onClick = { addViewModel.onPaymentMethodChange(method) },
@@ -212,29 +212,44 @@ fun AddTransactionScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Date & Receipt Buttons Row
+                // AI OCR Scan & Voice Assist Quick Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { /* Pick date */ },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Default.CalendarToday, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(uiState.date)
-                    }
-
-                    OutlinedButton(
-                        onClick = { addViewModel.onReceiptSelected("sample_receipt.jpg") },
+                        onClick = { 
+                            addViewModel.onReceiptSelected("scanned_receipt.jpg")
+                            addViewModel.onOcrAutofill(
+                                scannedAmount = 45.99,
+                                scannedMerchant = "Supermarket",
+                                scannedDate = "Today",
+                                suggestedCat = "Food & Dining"
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Icon(Icons.Default.AttachFile, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (uiState.receiptUri != null) "Receipt Added" else "Attach Receipt")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("AI OCR Scan", maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            addViewModel.onVoiceAutofill(
+                                voiceAmount = 250.0,
+                                voiceDesc = "Coffee with team",
+                                voiceMerchant = "Cafe Coffee Day",
+                                voiceType = TransactionType.EXPENSE
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Voice Assist", maxLines = 1)
                     }
                 }
 
@@ -271,7 +286,7 @@ fun AddTransactionScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(IncomeSource.values()) { src ->
+                    items(IncomeSource.entries) { src ->
                         FilterChip(
                             selected = uiState.incomeSource == src,
                             onClick = { addViewModel.onIncomeSourceChange(src) },

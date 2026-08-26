@@ -18,10 +18,12 @@ export class TransactionService {
       throw new Error('Amount and type are required');
     }
     
+    const txDate = data.date || data.transaction_date || new Date().toISOString().split('T')[0];
     const transactionData = {
       ...data,
       user_id: userId,
-      transaction_date: data.transaction_date || new Date().toISOString().split('T')[0]
+      date: txDate,
+      transaction_date: txDate,
     };
     
     return await repository.create(transactionData);

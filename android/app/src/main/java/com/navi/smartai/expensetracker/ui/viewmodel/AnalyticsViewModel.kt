@@ -35,7 +35,7 @@ class AnalyticsViewModel(
         val expensesOnly = transactions.filter { it.type == TransactionType.EXPENSE }
         val totalExpenseSum = expensesOnly.sumOf { it.amount }.coerceAtLeast(1.0)
 
-        val breakdownList = listOf(
+        val categoryTotals = listOf(
             ExpenseCategory.FOOD to 450.0,
             ExpenseCategory.TRANSPORT to 320.0,
             ExpenseCategory.SHOPPING to 1200.0,
@@ -45,10 +45,16 @@ class AnalyticsViewModel(
         ).map { (cat, defaultAmt) ->
             val catTotal = expensesOnly.filter { it.category == cat }.sumOf { it.amount }
                 .let { if (it > 0) it else defaultAmt }
+            cat to catTotal
+        }
+
+        val totalBreakdownSum = categoryTotals.sumOf { it.second }.coerceAtLeast(1.0)
+
+        val breakdownList = categoryTotals.map { (cat, catTotal) ->
             CategoryBreakdown(
                 category = cat,
                 amount = catTotal,
-                percentage = ((catTotal / (expensesOnly.sumOf { it.amount } + 6020.0)) * 100).toFloat()
+                percentage = ((catTotal / totalBreakdownSum) * 100).toFloat()
             )
         }
 

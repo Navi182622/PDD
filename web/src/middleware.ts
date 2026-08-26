@@ -1,7 +1,25 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { updateSession } from '@/lib/supabase/middleware'
 
 export async function middleware(request: NextRequest) {
-  return NextResponse.next()
+  const { supabaseResponse, user } = await updateSession(request)
+
+  const pathname = request.nextUrl.pathname
+  const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth')
+
+  // If unauthenticated and accessing protected application pages, redirect to login
+  if (!user && !isAuthRoute) {
+    const redirectUrl = new URL('/login', request.url)
+    return NextResponse.redirect(redirectUrl)
+  }
+
+  // If already authenticated and accessing login, redirect to home
+  if (user && isAuthRoute && !pathname.startsWith('/auth/callback')) {
+    const redirectUrl = new URL('/', request.url)
+    return NextResponse.redirect(redirectUrl)
+  }
+
+  return supabaseResponse
 }
 
 export const config = {
@@ -9,3 +27,4 @@ export const config = {
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
+

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
-import { formatCurrency } from '@/lib/formatters'
+import { useAuth } from '@/contexts/AuthContext'
+import { formatCurrency, getCurrencySymbol } from '@/lib/formatters'
 import { Loader2, TrendingUp, TrendingDown, PieChart as PieChartIcon } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts'
 import { motion } from 'framer-motion'
@@ -24,6 +25,7 @@ interface AnalyticsData {
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#ffc658', '#82ca9d', '#a4de6c'];
 
 export default function AnalyticsPage() {
+  const { currency } = useAuth()
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -55,16 +57,33 @@ export default function AnalyticsPage() {
 
   if (error) {
     return (
-      <div className="p-6 md:p-10">
-        <div className="p-4 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20">
-          <h2 className="font-semibold">Error Loading Analytics</h2>
-          <p className="text-sm mt-1">{error}</p>
+      <div className="p-6 md:p-10 max-w-xl mx-auto text-center space-y-4">
+        <div className="p-6 rounded-2xl bg-card border border-border shadow-sm space-y-4">
+          <h2 className="text-xl font-bold text-foreground">Authentication Required</h2>
+          <p className="text-sm text-muted-foreground">{error}</p>
+          <a
+            href="/login"
+            className="inline-flex items-center justify-center px-6 py-2.5 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-all shadow-sm"
+          >
+            Sign In to Continue
+          </a>
         </div>
       </div>
     )
   }
 
-  const { spendingByCategory, overallSavings } = data!
+  const spendingByCategory = data?.spendingByCategory || (data as any)?.category_spending?.map((c: any) => ({
+    categoryName: c.name || c.categoryName,
+    totalAmount: c.amount || c.totalAmount || 0,
+    percentage: c.percentage || 0
+  })) || []
+
+  const overallSavings = data?.overallSavings || {
+    totalIncome: (data as any)?.income_vs_expense?.income || 0,
+    totalExpense: (data as any)?.income_vs_expense?.expenses || 0,
+    savingsAmount: (data as any)?.savings || 0,
+    savingsRate: 0
+  }
 
   // Prepare data for the Bar Chart
   const barChartData = [
@@ -81,7 +100,7 @@ export default function AnalyticsPage() {
       return (
         <div className="bg-card border border-border p-3 rounded-lg shadow-xl">
           <p className="font-semibold text-foreground mb-1">{payload[0].name || payload[0].payload.categoryName}</p>
-          <p className="text-primary font-medium">{formatCurrency(payload[0].value)}</p>
+          <p className="text-primary font-medium">{formatCurrency(payload[0].value, currency)}</p>
         </div>
       );
     }
@@ -102,7 +121,7 @@ export default function AnalyticsPage() {
             <TrendingUp size={20} />
             <h3 className="font-medium text-sm uppercase tracking-wider">Total Income</h3>
           </div>
-          <p className="text-3xl font-bold text-foreground">{formatCurrency(overallSavings.totalIncome)}</p>
+          <p className="text-3xl font-bold text-foreground">{formatCurrency(overallSavings.totalIncome, currency)}</p>
         </div>
         
         <div className="p-6 rounded-2xl bg-gradient-to-br from-rose-500/10 to-transparent border border-rose-500/20 shadow-sm">
@@ -110,7 +129,7 @@ export default function AnalyticsPage() {
             <TrendingDown size={20} />
             <h3 className="font-medium text-sm uppercase tracking-wider">Total Expense</h3>
           </div>
-          <p className="text-3xl font-bold text-foreground">{formatCurrency(overallSavings.totalExpense)}</p>
+          <p className="text-3xl font-bold text-foreground">{formatCurrency(overallSavings.totalExpense, currency)}</p>
         </div>
 
         <div className="p-6 rounded-2xl bg-gradient-to-br from-primary/10 to-transparent border border-primary/20 shadow-sm relative overflow-hidden">
@@ -121,7 +140,7 @@ export default function AnalyticsPage() {
             <h3 className="font-medium text-sm uppercase tracking-wider text-primary mb-2">Savings Rate</h3>
             <p className="text-3xl font-bold text-foreground mb-1">{overallSavings.savingsRate}%</p>
             <p className="text-sm font-medium text-muted-foreground">
-              {formatCurrency(overallSavings.savingsAmount)} saved
+              {formatCurrency(overallSavings.savingsAmount, currency)} saved
             </p>
           </div>
         </div>
@@ -149,7 +168,7 @@ export default function AnalyticsPage() {
                     dataKey="totalAmount"
                     nameKey="categoryName"
                   >
-                    {spendingByCategory.map((entry, index) => (
+                    {spendingByCategory.map((entry: any, index: number) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
@@ -180,7 +199,7 @@ export default function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                   <XAxis dataKey="name" tick={{fill: 'hsl(var(--foreground))'}} axisLine={false} tickLine={false} />
                   <YAxis 
-                    tickFormatter={(value) => `$${value}`} 
+                    tickFormatter={(value) => `${getCurrencySymbol(currency)}${value}`} 
                     tick={{fill: 'hsl(var(--muted-foreground))'}} 
                     axisLine={false} 
                     tickLine={false}

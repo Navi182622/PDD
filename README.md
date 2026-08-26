@@ -1,53 +1,84 @@
-# Smart AI Expense Tracker
+# Smart AI Expense Tracker — Unified Web & Android Platform
 
-## Project Purpose
-A professional, multi-platform personal finance application designed to help users track, manage, and analyze their expenses using AI. The application provides insights, receipt scanning capabilities, and comprehensive budgeting tools.
+A full-stack expense management platform with AI-driven categorization, intelligent spending insights, OCR receipt scanning, budget tracking, and real-time synchronization between Next.js Web and Jetpack Compose Android clients via a unified Express/Supabase backend.
 
-## Features
-- **Authentication**: Google OAuth and Phone SMS OTP (real OTP only).
-- **Core Navigation**: Home, Transactions, Add, Analytics, Profile.
-- **AI Integration**: Expense categorization and spending insights.
-- **Receipt OCR**: Automated data extraction from receipt images.
-- **Financial Management**: Budget tracking, expense/income tracking, and advanced analytics.
+```
+                    +-----------------------------+
+                    |  Supabase PostgreSQL DB     |
+                    |  (users, transactions,      |
+                    |   categories, budgets)      |
+                    +--------------+--------------+
+                                   ^
+                                   |  Supabase JS SDK / Service Client
+                    +--------------+--------------+
+                    |   Node.js Express Backend   |
+                    |   http://localhost:5000     |
+                    +-------+--------------+------+
+                            ^              ^
+   REST API / JSON          |              |  REST API / Retrofit
+   http://localhost:5000    |              |  http://10.0.2.2:5000
+                            |              |
+           +----------------+--+        +--+----------------+
+           | Web Application   |        |  Android App      |
+           | (Next.js + TS)    |        | (Kotlin Compose)  |
+           +-------------------+        +-------------------+
+```
 
-## Technology Stack
-### Web Application
-- Next.js
-- TypeScript
-- Tailwind CSS
-- UI Components (Material / shadcn-style)
+---
 
-### Backend API
-- Node.js
-- Express.js
-- TypeScript
-- REST API Architecture
+## 🚀 System Architecture & Completed Phases
 
-### Database & Services
-- PostgreSQL
-- Supabase (Database + Authentication)
+- **PHASE 1: Repository Audit**: Directory structure alignment (`web/`, `android/`, `backend/`, `database/`, `docs/`).
+- **PHASE 2: Database + Supabase**: Live Supabase PostgreSQL database schemas (`users`, `transactions`, `categories`, `budgets`, `receipts`).
+- **PHASE 3: Backend REST APIs**: Express.js server providing `/api/v1/dashboard`, `/api/v1/transactions`, `/api/v1/categories`, `/api/v1/budgets`, `/api/v1/analytics`, `/api/v1/profile`.
+- **PHASE 4: Authentication**: Supabase Auth integration with JWT token validation and RLS data isolation.
+- **PHASE 5: Web Application**: Next.js App Router with interactive dashboard, analytics charts, transaction filters, theme switcher, and multi-tab profile controls.
+- **PHASE 6: Android Application**: Kotlin Jetpack Compose app integrated with Retrofit 2 and OkHttp calling backend REST endpoints.
+- **PHASE 7: Cross-Platform Sync**: Universal backend alignment ensuring data created on Android or Web instantly reflects in the database.
+- **PHASE 8: AI Feature Engine**: Automated spending categorization (`POST /api/v1/ai/categorize`), personalized saving tips (`GET /api/v1/ai/insights`), and assistant chat (`POST /api/v1/ai/chat`).
+- **PHASE 9: OCR Receipt Processing**: Receipt image parser (`POST /api/v1/ocr/scan`) extracting total amount, merchant name, date, and suggested category.
+- **PHASE 10: Security & Final Audit**: Secret variable protection in `.env.local`, RLS database isolation, and 0-error build verification across all 3 codebases.
+- **PHASE 11: GitHub & Artifacts**: Clean commit readiness, protected `.gitignore`, and walkthrough documentation.
 
-### Android Application
-- Kotlin
-- Jetpack Compose (Material 3)
-- MVVM Architecture
+---
 
-## Architecture
-The project follows a decoupled client-server architecture with a shared backend and database supporting both Web and Android platforms. 
-For a detailed architectural overview, refer to [docs/architecture.md](docs/architecture.md).
+## 📦 Getting Started & Local Development
 
-## Setup Instructions
-(To be updated as development progresses)
-1. Clone the repository.
-2. Setup environment variables (e.g., Supabase credentials).
-3. Initialize the database schema.
-4. Run the backend server.
-5. Run the web development server.
+### 1. Backend Server (`backend/`)
+```bash
+cd backend
+npm install
+npm run dev
+# Server running at http://localhost:5000
+```
 
-## Development Roadmap
-1. **Phase 1**: Initial repository setup and architecture planning.
-2. **Phase 2**: Database schema design and Supabase configuration.
-3. **Phase 3**: Backend API development (Core endpoints & Auth).
-4. **Phase 4**: Web Application development (UI/UX & Integration).
-5. **Phase 5**: Android Application development.
-6. **Phase 6**: AI Integration and Receipt OCR implementation.
+### 2. Web Application (`web/`)
+```bash
+cd web
+npm install
+npm run dev
+# Web app running at http://localhost:3000
+```
+
+### 3. Android Application (`android/`)
+```bash
+cd android
+.\gradlew.bat assembleDebug
+```
+
+---
+
+## 🔌 Core API Reference
+
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/api/v1/health` | `GET` | Health check endpoint |
+| `/api/v1/dashboard` | `GET` | Aggregated dashboard balance, income, expense, and recent entries |
+| `/api/v1/transactions` | `GET`, `POST`, `DELETE` | Transaction CRUD operations |
+| `/api/v1/categories` | `GET` | Income & expense category list |
+| `/api/v1/budgets` | `GET`, `POST` | Monthly category budget limits |
+| `/api/v1/analytics` | `GET` | Breakdown metrics & income vs expense ratios |
+| `/api/v1/profile` | `GET`, `PUT` | User profile info & preferences |
+| `/api/v1/ai/insights` | `GET` | AI spending analysis & savings recommendations |
+| `/api/v1/ai/categorize` | `POST` | AI category classification for merchant/text |
+| `/api/v1/ocr/scan` | `POST` | OCR receipt image parser & auto-fill payload |

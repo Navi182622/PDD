@@ -100,13 +100,13 @@ fun TransactionsScreen(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
-            TransactionFilterTab.values().forEachIndexed { index, tab ->
+            TransactionFilterTab.entries.forEachIndexed { index, tab ->
                 SegmentedButton(
                     selected = uiState.selectedTab == tab,
                     onClick = { transactionsViewModel.onTabSelect(tab) },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,
-                        count = TransactionFilterTab.values().size
+                        count = TransactionFilterTab.entries.size
                     ),
                     colors = SegmentedButtonDefaults.colors(
                         activeContainerColor = IndigoPrimary,
@@ -215,7 +215,7 @@ fun TransactionsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(ExpenseCategory.values()) { cat ->
+                    items(ExpenseCategory.entries) { cat ->
                         FilterChip(
                             selected = uiState.selectedCategory == cat,
                             onClick = {

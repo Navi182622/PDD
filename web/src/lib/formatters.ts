@@ -1,10 +1,35 @@
-export const formatCurrency = (amount: number, currency = 'USD') => {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)
+export const getCurrencySymbol = (currency = 'USD') => {
+  switch (currency.toUpperCase()) {
+    case 'INR': return '₹'
+    case 'EUR': return '€'
+    case 'GBP': return '£'
+    case 'JPY': return '¥'
+    case 'AUD': return 'A$'
+    case 'CAD': return 'C$'
+    default: return '$'
+  }
+}
+
+export const formatCurrency = (amount: number, currency?: string) => {
+  const activeCurrency = currency || (typeof window !== 'undefined' ? localStorage.getItem('app_currency') || 'USD' : 'USD')
+  
+  const locale = 
+    activeCurrency === 'INR' ? 'en-IN' :
+    activeCurrency === 'EUR' ? 'de-DE' :
+    activeCurrency === 'GBP' ? 'en-GB' :
+    activeCurrency === 'JPY' ? 'ja-JP' : 'en-US'
+
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: activeCurrency,
+      minimumFractionDigits: activeCurrency === 'JPY' ? 0 : 2,
+      maximumFractionDigits: activeCurrency === 'JPY' ? 0 : 2,
+    }).format(amount)
+  } catch {
+    const symbol = getCurrencySymbol(activeCurrency)
+    return `${symbol}${amount.toFixed(2)}`
+  }
 }
 
 export const formatDate = (dateString: string) => {

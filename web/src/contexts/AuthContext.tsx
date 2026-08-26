@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { User, Session } from '@supabase/supabase-js'
 import { useRouter, usePathname } from 'next/navigation'
@@ -9,39 +9,188 @@ interface AuthContextType {
   user: User | null
   session: Session | null
   loading: boolean
+  currency: string
+  setCurrency: (c: string) => void
+  refreshProfile: () => Promise<void>
+  signInWithGoogle: () => Promise<{ error: Error | null }>
+  signInWithPhone: (phone: string) => Promise<{ error: Error | null }>
+  verifyPhoneOtp: (phone: string, token: string) => Promise<{ error: Error | null; session: Session | null }>
   signOut: () => Promise<void>
+  refreshSession: () => Promise<Session | null>
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
   loading: true,
+  currency: 'USD',
+  setCurrency: () => {},
+  refreshProfile: async () => {},
+  signInWithGoogle: async () => ({ error: null }),
+  signInWithPhone: async () => ({ error: null }),
+  verifyPhoneOtp: async () => ({ error: null, session: null }),
   signOut: async () => {},
+  refreshSession: async () => null,
 })
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const [currency, setCurrencyState] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('app_currency') || 'USD'
+    }
+    return 'USD'
+  })
   const supabase = createClient()
   const router = useRouter()
   const pathname = usePathname()
 
+  const setCurrency = (newCurrency: string) => {
+    setCurrencyState(newCurrency)
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('app_currency', newCurrency)
+    }
+  }
+
+  const refreshProfile = useCallback(async () => {
+    try {
+      const { data } = await supabase.auth.getSession()
+      const token = data.session?.access_token
+      if (!token) return
+
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'
+      const res = await fetch(`${apiUrl}/profile`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+      const json = await res.json()
+      if (json.success && json.data?.currency) {
+        setCurrency(json.data.currency)
+      }
+    } catch {
+      // Ignore background profile sync error
+    }
+  }, [supabase])
+
+  const refreshSession = useCallback(async (): Promise<Session | null> => {
+    try {
+      const { data, error } = await supabase.auth.refreshSession()
+      if (error || !data.session) {
+        return null
+      }
+      setSession(data.session)
+      setUser(data.session.user)
+      return data.session
+    } catch {
+      return null
+    }
+  }, [supabase])
+
+  const signInWithGoogle = async (): Promise<{ error: Error | null }> => {
+    try {
+      const redirectTo = typeof window !== 'undefined'
+        ? `${window.location.origin}/auth/callback`
+        : '/auth/callback'
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent',
+          }
+        }
+      })
+      return { error: error ? new Error(error.message) : null }
+    } catch (err: any) {
+      return { error: err }
+    }
+  }
+
+  const signInWithPhone = async (phone: string): Promise<{ error: Error | null }> => {
+    try {
+      const formattedPhone = phone.startsWith('+') ? phone.trim() : `+${phone.trim()}`
+      const { error } = await supabase.auth.signInWithOtp({
+        phone: formattedPhone,
+      })
+      return { error: error ? new Error(error.message) : null }
+    } catch (err: any) {
+      return { error: err }
+    }
+  }
+
+  const verifyPhoneOtp = async (phone: string, token: string): Promise<{ error: Error | null; session: Session | null }> => {
+    try {
+      const formattedPhone = phone.startsWith('+') ? phone.trim() : `+${phone.trim()}`
+      const { data, error } = await supabase.auth.verifyOtp({
+        phone: formattedPhone,
+        token: token.trim(),
+        type: 'sms',
+      })
+
+      if (error) {
+        return { error: new Error(error.message), session: null }
+      }
+
+      if (data.session) {
+        setSession(data.session)
+        setUser(data.session.user)
+      }
+      return { error: null, session: data.session }
+    } catch (err: any) {
+      return { error: err, session: null }
+    }
+  }
+
+  const signOut = async () => {
+    try {
+      await supabase.auth.signOut()
+    } catch (e) {
+      console.error('Error during signOut:', e)
+    } finally {
+      setUser(null)
+      setSession(null)
+      router.push('/login')
+    }
+  }
+
   useEffect(() => {
     const initializeAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      setSession(session)
-      setUser(session?.user || null)
-      setLoading(false)
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (session?.user) {
+          setSession(session)
+          setUser(session.user)
+        } else {
+          setSession(null)
+          setUser(null)
+        }
+      } catch (err) {
+        console.error('Failed to get initial session:', err)
+        setSession(null)
+        setUser(null)
+      } finally {
+        setLoading(false)
+      }
     }
 
     initializeAuth()
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setSession(session)
-        setUser(session?.user || null)
+      (_event, updatedSession) => {
+        if (updatedSession?.user) {
+          setSession(updatedSession)
+          setUser(updatedSession.user)
+        } else {
+          setSession(null)
+          setUser(null)
+        }
         setLoading(false)
+
         if (_event === 'SIGNED_OUT') {
           router.push('/login')
         }
@@ -53,28 +202,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabase, router])
 
-  const signOut = async () => {
-    await supabase.auth.signOut()
-    router.push('/login')
-  }
+  useEffect(() => {
+    if (!loading) {
+      const isAuthPage = pathname?.startsWith('/login') || pathname?.startsWith('/auth')
+      if (!user && !isAuthPage) {
+        router.push('/login')
+      } else if (user && isAuthPage) {
+        router.push('/')
+      }
+    }
+  }, [user, loading, pathname, router])
 
-  // Determine if we should show navigation (hide on auth pages)
-  const isAuthPage = pathname?.startsWith('/login') || pathname?.startsWith('/auth')
+  useEffect(() => {
+    if (user) {
+      refreshProfile()
+    }
+  }, [user, refreshProfile])
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        session,
+        loading,
+        currency,
+        setCurrency,
+        refreshProfile,
+        signInWithGoogle,
+        signInWithPhone,
+        verifyPhoneOtp,
+        signOut,
+        refreshSession,
+      }}
+    >
       {loading ? (
-        <div className="flex h-screen items-center justify-center">
+        <div className="flex h-screen items-center justify-center bg-background">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
         </div>
       ) : (
-        <div className="flex min-h-screen">
-          {/* Only render Sidebar and BottomNav if user is authenticated and not on login page */}
-          {user && !isAuthPage && (
-            <>
-              {/* This assumes your layout handles responsive hiding/showing of these components */}
-            </>
-          )}
+        <div className="flex min-h-screen w-full">
           {children}
         </div>
       )}
@@ -83,3 +249,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 }
 
 export const useAuth = () => useContext(AuthContext)
+

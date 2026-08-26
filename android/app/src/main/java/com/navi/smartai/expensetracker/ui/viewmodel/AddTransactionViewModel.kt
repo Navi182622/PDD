@@ -113,6 +113,37 @@ class AddTransactionViewModel(
         }
     }
 
+    fun onOcrAutofill(scannedAmount: Double?, scannedMerchant: String?, scannedDate: String?, suggestedCat: String?) {
+        _uiState.update { current ->
+            var updatedCat = current.category
+            if (!suggestedCat.isNullOrBlank()) {
+                val match = ExpenseCategory.entries.firstOrNull { 
+                    it.name.contains(suggestedCat, ignoreCase = true) || it.displayName.contains(suggestedCat, ignoreCase = true)
+                }
+                if (match != null) updatedCat = match
+            }
+
+            current.copy(
+                amount = scannedAmount?.toString() ?: current.amount,
+                merchant = scannedMerchant ?: current.merchant,
+                date = scannedDate ?: current.date,
+                category = updatedCat,
+                description = if (current.description.isBlank() && !scannedMerchant.isNullOrBlank()) "Receipt from $scannedMerchant" else current.description
+            )
+        }
+    }
+
+    fun onVoiceAutofill(voiceAmount: Double?, voiceDesc: String?, voiceMerchant: String?, voiceType: TransactionType?) {
+        _uiState.update { current ->
+            current.copy(
+                amount = voiceAmount?.toString() ?: current.amount,
+                description = voiceDesc ?: current.description,
+                merchant = voiceMerchant ?: current.merchant,
+                selectedType = voiceType ?: current.selectedType
+            )
+        }
+    }
+
     fun resetSavedSuccess() {
         _uiState.update { it.copy(isSavedSuccess = false) }
     }

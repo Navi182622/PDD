@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
+import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { Loader2, Search, Filter, Trash2, ArrowUpRight, ArrowDownRight, ArrowUpDown, Calendar, Edit } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -27,6 +28,7 @@ interface Transaction {
 type SortOption = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc'
 
 export default function TransactionsPage() {
+  const { currency } = useAuth()
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -157,10 +159,16 @@ export default function TransactionsPage() {
 
   if (error) {
     return (
-      <div className="p-6 md:p-10">
-        <div className="p-4 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20">
-          <h2 className="font-semibold">Error Loading Transactions</h2>
-          <p className="text-sm mt-1">{error}</p>
+      <div className="p-6 md:p-10 max-w-xl mx-auto text-center space-y-4">
+        <div className="p-6 rounded-2xl bg-card border border-border shadow-sm space-y-4">
+          <h2 className="text-xl font-bold text-foreground">Authentication Required</h2>
+          <p className="text-sm text-muted-foreground">{error}</p>
+          <a
+            href="/login"
+            className="inline-flex items-center justify-center px-6 py-2.5 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-all shadow-sm"
+          >
+            Sign In to Continue
+          </a>
         </div>
       </div>
     )
@@ -266,7 +274,7 @@ export default function TransactionsPage() {
               </div>
               <div className="divide-y divide-border/50">
                 {txs.map((tx) => (
-                  <TransactionRow key={tx.id} tx={tx} onEdit={handleEdit} onDelete={handleDelete} />
+                  <TransactionRow key={tx.id} tx={tx} currency={currency} onEdit={handleEdit} onDelete={handleDelete} />
                 ))}
               </div>
             </motion.div>
@@ -279,7 +287,7 @@ export default function TransactionsPage() {
           >
             <div className="divide-y divide-border/50">
               {filteredTransactions.map((tx) => (
-                <TransactionRow key={tx.id} tx={tx} onEdit={handleEdit} onDelete={handleDelete} showDate />
+                <TransactionRow key={tx.id} tx={tx} currency={currency} onEdit={handleEdit} onDelete={handleDelete} showDate />
               ))}
             </div>
           </motion.div>
@@ -289,7 +297,7 @@ export default function TransactionsPage() {
   )
 }
 
-function TransactionRow({ tx, onEdit, onDelete, showDate = false }: { tx: Transaction, onEdit: (id: string, currentAmount: number, currentDescription: string) => void, onDelete: (id: string) => void, showDate?: boolean }) {
+function TransactionRow({ tx, currency, onEdit, onDelete, showDate = false }: { tx: Transaction, currency?: string, onEdit: (id: string, currentAmount: number, currentDescription: string) => void, onDelete: (id: string) => void, showDate?: boolean }) {
   return (
     <div className="p-6 flex items-center justify-between group hover:bg-muted/10 transition-colors">
       <div className="flex items-center gap-4">
@@ -325,7 +333,7 @@ function TransactionRow({ tx, onEdit, onDelete, showDate = false }: { tx: Transa
       
       <div className="flex items-center gap-4">
         <p className={`font-bold text-lg ${tx.type === 'income' ? 'text-emerald-500' : 'text-foreground'}`}>
-          {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
+          {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount, currency)}
         </p>
         
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

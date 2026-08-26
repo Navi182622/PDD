@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.TrendingDown
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,6 +22,7 @@ import com.navi.smartai.expensetracker.ui.theme.ExpenseRed
 import com.navi.smartai.expensetracker.ui.theme.IncomeGreen
 import com.navi.smartai.expensetracker.ui.theme.IndigoPrimary
 import com.navi.smartai.expensetracker.ui.viewmodel.AnalyticsViewModel
+import java.util.Locale
 
 @Composable
 fun AnalyticsScreen(
@@ -95,7 +96,7 @@ fun AnalyticsScreen(
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.TrendingUp,
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                                     contentDescription = "Income",
                                     tint = IncomeGreen,
                                     modifier = Modifier.size(20.dp)
@@ -109,7 +110,7 @@ fun AnalyticsScreen(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "₹${String.format("%,.0f", uiState.totalIncome)}",
+                                text = "₹${String.format(Locale.getDefault(), "%,.0f", uiState.totalIncome)}",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = IncomeGreen
@@ -119,7 +120,7 @@ fun AnalyticsScreen(
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.TrendingDown,
+                                    imageVector = Icons.AutoMirrored.Filled.TrendingDown,
                                     contentDescription = "Expenses",
                                     tint = ExpenseRed,
                                     modifier = Modifier.size(20.dp)
@@ -133,7 +134,7 @@ fun AnalyticsScreen(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "₹${String.format("%,.0f", uiState.totalExpenses)}",
+                                text = "₹${String.format(Locale.getDefault(), "%,.0f", uiState.totalExpenses)}",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = ExpenseRed
@@ -193,7 +194,7 @@ fun AnalyticsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "₹${String.format("%,.0f", uiState.savings)}",
+                            text = "₹${String.format(Locale.getDefault(), "%,.0f", uiState.savings)}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

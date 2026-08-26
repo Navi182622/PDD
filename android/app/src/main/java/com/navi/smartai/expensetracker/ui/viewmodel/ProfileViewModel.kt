@@ -33,4 +33,8 @@ class ProfileViewModel(
     fun onNotificationsToggle(enabled: Boolean) {
         repository.updateNotifications(enabled)
     }
+
+    fun onCurrencyChange(currency: String) {
+        repository.updateCurrency(currency)
+    }
 }

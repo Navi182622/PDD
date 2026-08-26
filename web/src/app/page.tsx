@@ -2,10 +2,19 @@
 
 import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
-import { formatCurrency, formatRelativeTime } from '@/lib/formatters'
-import { Loader2, TrendingUp, TrendingDown, Wallet, Target, Receipt, Sparkles, List } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { useAuth } from '@/contexts/AuthContext'
+import { formatCurrency, formatRelativeTime, getCurrencySymbol } from '@/lib/formatters'
+import { Loader2, TrendingUp, TrendingDown, Wallet, Target, Receipt, Sparkles, List, Plus, X } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts'
+import { toast } from 'sonner'
+
+interface Category {
+  id: string
+  name: string
+  icon: string
+  type: 'income' | 'expense'
+}
 
 interface Transaction {
   id: string
@@ -21,31 +30,92 @@ interface DashboardData {
   totalBalance: number
   monthlyIncome: number
   monthlyExpense: number
+  totalBudget: number
   activeBudgetsCount: number
+  budgetProgress: number
+  savings: number
   recentTransactions: Transaction[]
 }
 
 export default function Home() {
+  const { currency } = useAuth()
   const [data, setData] = useState<DashboardData | null>(null)
+  const [aiInsights, setAiInsights] = useState<{ id: string, title: string, message: string }[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const response = await apiFetch<{ success: boolean, data: DashboardData }>('/dashboard')
-        if (response.success) {
-          setData(response.data)
-        }
-      } catch (err: any) {
-        setError(err.message || 'Failed to load dashboard data')
-      } finally {
-        setLoading(false)
+  // Budget Modal states
+  const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false)
+  const [budgetAmount, setBudgetAmount] = useState('')
+  const [budgetCategoryId, setBudgetCategoryId] = useState('')
+  const [savingBudget, setSavingBudget] = useState(false)
+
+  const fetchDashboardData = async () => {
+    try {
+      const response = await apiFetch<{ success: boolean, data: DashboardData }>('/dashboard')
+      if (response.success) {
+        setData(response.data)
       }
+
+      const aiRes = await apiFetch<{ success: boolean, data: any[] }>('/ai/insights')
+      if (aiRes.success && aiRes.data) {
+        setAiInsights(aiRes.data)
+      }
+
+      const catRes = await apiFetch<{ success: boolean, data: Category[] }>('/categories')
+      if (catRes.success && catRes.data) {
+        const expenseCats = catRes.data.filter(c => c.type === 'expense')
+        setCategories(expenseCats)
+        if (expenseCats.length > 0 && !budgetCategoryId) {
+          setBudgetCategoryId(expenseCats[0].id)
+        }
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to load dashboard data')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchDashboardData()
+  }, [])
+
+  const handleSaveBudget = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!budgetAmount || Number(budgetAmount) <= 0) {
+      toast.error('Please enter a valid budget amount')
+      return
     }
 
-    fetchDashboard()
-  }, [])
+    setSavingBudget(true)
+    try {
+      const now = new Date()
+      const payload = {
+        category_id: budgetCategoryId || null,
+        amount: parseFloat(budgetAmount),
+        month: now.getMonth() + 1,
+        year: now.getFullYear()
+      }
+
+      const response = await apiFetch<{ success: boolean }>('/budgets', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+
+      if (response.success) {
+        toast.success('Budget updated successfully!')
+        setIsBudgetModalOpen(false)
+        setBudgetAmount('')
+        fetchDashboardData()
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save budget')
+    } finally {
+      setSavingBudget(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -57,27 +127,43 @@ export default function Home() {
 
   if (error) {
     return (
-      <div className="p-6 md:p-10">
-        <div className="p-4 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20">
-          <h2 className="font-semibold">Error Loading Dashboard</h2>
-          <p className="text-sm mt-1">{error}</p>
+      <div className="p-6 md:p-10 max-w-xl mx-auto text-center space-y-4">
+        <div className="p-6 rounded-2xl bg-card border border-border shadow-sm space-y-4">
+          <h2 className="text-xl font-bold text-foreground">Authentication Required</h2>
+          <p className="text-sm text-muted-foreground">{error}</p>
+          <a
+            href="/login"
+            className="inline-flex items-center justify-center px-6 py-2.5 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-all shadow-sm"
+          >
+            Sign In to Continue
+          </a>
         </div>
       </div>
     )
   }
 
-  // Mock data for Income vs Expense Mini Chart
+  // Income vs Expense Mini Chart
   const chartData = [
     { name: 'Income', value: data?.monthlyIncome || 0, color: '#10b981' },
     { name: 'Expense', value: data?.monthlyExpense || 0, color: '#f43f5e' }
   ]
 
+  const totalBudget = data?.totalBudget || 0
+  const budgetProgress = totalBudget > 0 ? Math.min(Math.round(((data?.monthlyExpense || 0) / totalBudget) * 100), 100) : 0
+
   return (
     <div className="p-6 md:p-10 space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <header className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Welcome back! Here's your financial overview.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+            {(() => {
+              const hour = new Date().getHours()
+              if (hour < 12) return 'Good Morning ☀️'
+              if (hour < 17) return 'Good Afternoon 🌤️'
+              return 'Good Evening 🌙'
+            })()}
+          </h1>
+          <p className="text-muted-foreground mt-1">Here's your financial overview for this month.</p>
         </div>
       </header>
 
@@ -87,7 +173,7 @@ export default function Home() {
           <div className="flex justify-between items-start">
             <div>
               <h3 className="text-sm font-medium text-muted-foreground">Total Balance</h3>
-              <p className="text-3xl font-bold mt-2 text-foreground">{formatCurrency(data?.totalBalance || 0)}</p>
+              <p className="text-3xl font-bold mt-2 text-foreground">{formatCurrency(data?.totalBalance || 0, currency)}</p>
             </div>
             <div className="p-3 bg-primary/10 rounded-xl text-primary">
               <Wallet size={24} />
@@ -99,7 +185,7 @@ export default function Home() {
           <div className="flex justify-between items-start">
             <div>
               <h3 className="text-sm font-medium text-muted-foreground">Monthly Income</h3>
-              <p className="text-3xl font-bold mt-2 text-foreground">{formatCurrency(data?.monthlyIncome || 0)}</p>
+              <p className="text-3xl font-bold mt-2 text-foreground">{formatCurrency(data?.monthlyIncome || 0, currency)}</p>
             </div>
             <div className="p-3 bg-emerald-500/10 rounded-xl text-emerald-500">
               <TrendingUp size={24} />
@@ -111,7 +197,7 @@ export default function Home() {
           <div className="flex justify-between items-start">
             <div>
               <h3 className="text-sm font-medium text-muted-foreground">Monthly Expense</h3>
-              <p className="text-3xl font-bold mt-2 text-foreground">{formatCurrency(data?.monthlyExpense || 0)}</p>
+              <p className="text-3xl font-bold mt-2 text-foreground">{formatCurrency(data?.monthlyExpense || 0, currency)}</p>
             </div>
             <div className="p-3 bg-rose-500/10 rounded-xl text-rose-500">
               <TrendingDown size={24} />
@@ -138,21 +224,33 @@ export default function Home() {
           {/* Budget Progress & Mini Chart */}
           <div className="grid gap-6 md:grid-cols-2">
             <div className="p-6 rounded-2xl bg-card border border-border shadow-sm">
-              <h3 className="font-semibold text-lg text-foreground mb-4">Budget Progress</h3>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="font-semibold text-lg text-foreground">Budget Progress</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsBudgetModalOpen(true)}
+                  className="flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 bg-primary/10 hover:bg-primary/20 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Plus size={14} /> Set Budget
+                </button>
+              </div>
               <div className="space-y-4">
                 <div>
                   <div className="flex justify-between text-sm mb-2">
                     <span className="font-medium text-muted-foreground">Monthly Spending</span>
-                    <span className="font-semibold">{formatCurrency(data?.monthlyExpense || 0)} / $2,500.00</span>
+                    <span className="font-semibold">{formatCurrency(data?.monthlyExpense || 0, currency)} / {totalBudget > 0 ? formatCurrency(totalBudget, currency) : 'No budget set'}</span>
                   </div>
                   <div className="w-full bg-muted rounded-full h-2.5">
                     <div 
-                      className="bg-primary h-2.5 rounded-full transition-all duration-1000" 
-                      style={{ width: `${Math.min(((data?.monthlyExpense || 0) / 2500) * 100, 100)}%` }}
+                      className={`h-2.5 rounded-full transition-all duration-1000 ${budgetProgress > 90 ? 'bg-rose-500' : budgetProgress > 70 ? 'bg-amber-500' : 'bg-primary'}`}
+                      style={{ width: `${totalBudget > 0 ? budgetProgress : 0}%` }}
                     ></div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-2">
-                    {Math.round(((data?.monthlyExpense || 0) / 2500) * 100)}% of your estimated monthly budget used.
+                    {totalBudget > 0 
+                      ? `${budgetProgress}% of your monthly budget used.`
+                      : 'Set a budget to track your spending progress.'
+                    }
                   </p>
                 </div>
               </div>
@@ -180,7 +278,7 @@ export default function Home() {
                           <Cell key={`cell-${index}`} fill={entry.color} />
                         ))}
                       </Pie>
-                      <RechartsTooltip formatter={(value: number) => formatCurrency(value)} />
+                      <RechartsTooltip formatter={(value: any) => formatCurrency(Number(value || 0), currency)} />
                     </PieChart>
                   </ResponsiveContainer>
                 )}
@@ -193,25 +291,29 @@ export default function Home() {
             <div className="p-6 rounded-2xl bg-gradient-to-r from-purple-500/10 to-blue-500/10 border border-purple-500/20 shadow-sm relative overflow-hidden">
               <div className="flex items-center gap-2 mb-4">
                 <Sparkles className="w-5 h-5 text-purple-500" />
-                <h3 className="font-semibold text-lg text-purple-700 dark:text-purple-400">AI Insights</h3>
+                <h3 className="font-semibold text-lg text-purple-700 dark:text-purple-400">
+                  {aiInsights.length > 0 ? aiInsights[0].title : 'AI Insights'}
+                </h3>
               </div>
               <p className="text-sm text-foreground/80 leading-relaxed relative z-10">
-                You've spent 40% of your budget on Food & Dining this month. Consider reducing weekend takeout to stay on track for your $500 savings goal!
+                {aiInsights.length > 0
+                  ? aiInsights[0].message
+                  : "You've spent 40% of your budget on Food & Dining this month. Consider reducing takeout to boost savings!"}
               </p>
               <div className="absolute -right-4 -bottom-4 text-purple-500/5 rotate-12">
                 <Sparkles size={100} />
               </div>
             </div>
 
-            <div className="p-6 rounded-2xl bg-card border border-border shadow-sm flex flex-col justify-center items-center text-center group cursor-pointer hover:bg-muted/30 transition-colors">
+            <a href="/add" className="p-6 rounded-2xl bg-card border border-border shadow-sm flex flex-col justify-center items-center text-center group cursor-pointer hover:bg-muted/30 transition-colors">
               <div className="p-3 rounded-full bg-primary/10 text-primary mb-3 group-hover:scale-110 transition-transform">
                 <Receipt className="w-6 h-6" />
               </div>
-              <h4 className="font-semibold text-foreground">Scan Receipt</h4>
+              <h4 className="font-semibold text-foreground">Scan Receipt (OCR)</h4>
               <p className="text-xs text-muted-foreground mt-1 px-4">
-                Let AI auto-extract amount and merchant
+                Upload image to auto-extract amount & merchant
               </p>
-            </div>
+            </a>
           </div>
         </div>
 
@@ -239,7 +341,7 @@ export default function Home() {
                   </div>
                   <div className="text-right">
                     <p className={`font-semibold text-sm ${tx.type === 'income' ? 'text-emerald-500' : 'text-foreground'}`}>
-                      {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
+                      {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount, currency)}
                     </p>
                   </div>
                 </div>
@@ -248,6 +350,91 @@ export default function Home() {
           )}
         </div>
       </div>
+
+      {/* Budget Allocation Modal */}
+      <AnimatePresence>
+        {isBudgetModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-5"
+            >
+              <div className="flex justify-between items-center border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 bg-primary/10 text-primary rounded-lg">
+                    <Target size={20} />
+                  </div>
+                  <h3 className="text-lg font-bold text-foreground">Set Monthly Budget</h3>
+                </div>
+                <button
+                  onClick={() => setIsBudgetModalOpen(false)}
+                  className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveBudget} className="space-y-4">
+                <div>
+                  <label className="text-sm font-medium mb-1.5 block text-foreground">Category</label>
+                  <select
+                    value={budgetCategoryId}
+                    onChange={(e) => setBudgetCategoryId(e.target.value)}
+                    className="w-full px-4 h-12 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm cursor-pointer"
+                  >
+                    <option value="">Overall Monthly Budget (All Categories)</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.icon} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium mb-1.5 block text-foreground">Budget Limit Amount</label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">{getCurrencySymbol(currency)}</span>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      value={budgetAmount}
+                      onChange={(e) => setBudgetAmount(e.target.value)}
+                      placeholder="e.g. 500"
+                      required
+                      className="w-full pl-8 pr-4 h-12 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-base font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-border flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsBudgetModalOpen(false)}
+                    className="px-4 py-2.5 rounded-xl border border-border text-muted-foreground hover:bg-muted text-sm font-medium transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingBudget}
+                    className="px-5 py-2.5 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-all text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {savingBudget ? (
+                      <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</>
+                    ) : (
+                      'Save Budget'
+                    )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

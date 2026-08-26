@@ -10,6 +10,19 @@ coverage/
 logs/
 *.log
 
+# IDE & Editor files
+.idea/
+.vscode/
+*.swp
+
+# Android build artifacts & local properties
+.gradle/
+android/.gradle/
+android/app/build/
+android/local.properties
+*.apk
+*.keystore
+
 # Compiled JS in TS src directories
 backend/src/**/*.js
 backend/src/**/*.d.ts
