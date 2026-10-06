@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatCurrency, formatDate } from '@/lib/formatters'
-import { Loader2, Search, Filter, Trash2, ArrowUpRight, ArrowDownRight, ArrowUpDown, Calendar, Edit } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { Loader2, Search, Filter, Trash2, ArrowUpRight, ArrowDownRight, ArrowUpDown, Calendar, Edit, X, Check } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 
 interface Category {
@@ -38,6 +38,13 @@ export default function TransactionsPage() {
   const [sortBy, setSortBy] = useState<SortOption>('date-desc')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+
+  // Inline edit modal state
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null)
+  const [editAmount, setEditAmount] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [editMerchant, setEditMerchant] = useState('')
+  const [editSaving, setEditSaving] = useState(false)
 
   useEffect(() => {
     fetchTransactions()
@@ -75,27 +82,41 @@ export default function TransactionsPage() {
     }
   }
 
-  const handleEdit = async (id: string, currentAmount: number, currentDescription: string) => {
-    const newAmountStr = window.prompt('Enter new amount:', currentAmount.toString())
-    if (newAmountStr === null) return // Cancelled
-    const newAmount = parseFloat(newAmountStr)
-    if (isNaN(newAmount)) return toast.error('Invalid amount')
+  const handleEdit = (tx: Transaction) => {
+    setEditingTx(tx)
+    setEditAmount(tx.amount.toString())
+    setEditDescription(tx.description || '')
+    setEditMerchant(tx.merchant || '')
+  }
 
-    const newDescription = window.prompt('Enter new description:', currentDescription)
-    if (newDescription === null) return // Cancelled
-
+  const handleEditSave = async () => {
+    if (!editingTx) return
+    const newAmount = parseFloat(editAmount)
+    if (isNaN(newAmount) || newAmount <= 0) {
+      toast.error('Please enter a valid amount')
+      return
+    }
+    setEditSaving(true)
     try {
-      const response = await apiFetch<{ success: boolean, data: Transaction }>(`/transactions/${id}`, {
+      const response = await apiFetch<{ success: boolean, data: Transaction }>(`/transactions/${editingTx.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ amount: newAmount, description: newDescription })
+        body: JSON.stringify({
+          amount: newAmount,
+          description: editDescription,
+          merchant: editMerchant
+        })
       })
-      
       if (response.success) {
-        setTransactions(prev => prev.map(t => t.id === id ? { ...t, amount: newAmount, description: newDescription } : t))
+        setTransactions(prev => prev.map(t =>
+          t.id === editingTx.id ? { ...t, amount: newAmount, description: editDescription, merchant: editMerchant } : t
+        ))
         toast.success('Transaction updated successfully')
+        setEditingTx(null)
       }
     } catch (err: any) {
       toast.error(err.message || 'Failed to update transaction')
+    } finally {
+      setEditSaving(false)
     }
   }
 
@@ -293,11 +314,91 @@ export default function TransactionsPage() {
           </motion.div>
         )}
       </div>
+
+      {/* Inline Edit Modal */}
+      <AnimatePresence>
+        {editingTx && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={(e) => { if (e.target === e.currentTarget) setEditingTx(null) }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 10 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-foreground">Edit Transaction</h2>
+                <button onClick={() => setEditingTx(null)} className="p-2 rounded-lg hover:bg-muted text-muted-foreground transition-colors">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="text-sm font-medium text-foreground mb-1.5 block">Amount</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    className="w-full h-11 px-4 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                    placeholder="0.00"
+                    autoFocus
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-foreground mb-1.5 block">Description</label>
+                  <input
+                    type="text"
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    className="w-full h-11 px-4 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                    placeholder="Transaction description"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-foreground mb-1.5 block">Merchant</label>
+                  <input
+                    type="text"
+                    value={editMerchant}
+                    onChange={(e) => setEditMerchant(e.target.value)}
+                    className="w-full h-11 px-4 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all"
+                    placeholder="Merchant or payee"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setEditingTx(null)}
+                  className="flex-1 h-11 border border-border rounded-xl font-medium text-muted-foreground hover:bg-muted transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleEditSave}
+                  disabled={editSaving}
+                  className="flex-1 h-11 bg-primary text-primary-foreground rounded-xl font-medium hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {editSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                  Save Changes
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
-function TransactionRow({ tx, currency, onEdit, onDelete, showDate = false }: { tx: Transaction, currency?: string, onEdit: (id: string, currentAmount: number, currentDescription: string) => void, onDelete: (id: string) => void, showDate?: boolean }) {
+function TransactionRow({ tx, currency, onEdit, onDelete, showDate = false }: { tx: Transaction, currency?: string, onEdit: (tx: Transaction) => void, onDelete: (id: string) => void, showDate?: boolean }) {
   return (
     <div className="p-6 flex items-center justify-between group hover:bg-muted/10 transition-colors">
       <div className="flex items-center gap-4">
@@ -338,7 +439,7 @@ function TransactionRow({ tx, currency, onEdit, onDelete, showDate = false }: { 
         
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <button 
-            onClick={() => onEdit(tx.id, tx.amount, tx.description)}
+            onClick={() => onEdit(tx)}
             className="p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
             title="Edit Transaction"
           >

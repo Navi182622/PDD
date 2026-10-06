@@ -11,10 +11,9 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +35,28 @@ fun HomeScreen(
 ) {
     val uiState by homeViewModel.uiState.collectAsState()
     val budget = uiState.budgetSummary
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+
+    // Currency symbol helper
+    val currencySymbol = when (uiState.currency.uppercase()) {
+        "INR" -> "₹"
+        "USD" -> "$"
+        "EUR" -> "€"
+        "GBP" -> "£"
+        "JPY" -> "¥"
+        "AUD" -> "A$"
+        "CAD" -> "C$"
+        else -> uiState.currency
+    }
+
+    // Notification bottom sheet
+    if (showNotificationsSheet) {
+        NotificationsBottomSheet(
+            notifications = uiState.notifications,
+            onDismiss = { showNotificationsSheet = false },
+            onMarkRead = { id -> homeViewModel.markNotificationRead(id) }
+        )
+    }
 
     LazyColumn(
         modifier = modifier
@@ -60,23 +81,40 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Welcome back to Smart AI",
+                        text = if (uiState.userName.isNotBlank()) "Welcome back, ${uiState.userName}!" else "Welcome back to Smart AI",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                IconButton(
-                    onClick = { /* Notification click */ },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = "Notifications",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // Notification bell with unread badge
+                Box {
+                    IconButton(
+                        onClick = { showNotificationsSheet = true },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.unreadNotificationCount > 0)
+                                Icons.Default.Notifications else Icons.Default.NotificationsNone,
+                            contentDescription = "Notifications",
+                            tint = if (uiState.unreadNotificationCount > 0)
+                                IndigoPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (uiState.unreadNotificationCount > 0) {
+                        Badge(
+                            modifier = Modifier.align(Alignment.TopEnd),
+                            containerColor = ExpenseRed
+                        ) {
+                            Text(
+                                text = if (uiState.unreadNotificationCount > 9) "9+" else uiState.unreadNotificationCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -106,7 +144,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalBalance)}",
+                            text = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.totalBalance)}",
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
@@ -122,30 +160,25 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Income Card
                 MetricCard(
                     title = "Income",
-                    amount = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalIncome)}",
+                    amount = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.totalIncome)}",
                     icon = Icons.Default.ArrowUpward,
                     iconColor = IncomeGreen,
                     bgColor = IncomeGreenLight,
                     modifier = Modifier.weight(1f)
                 )
-
-                // Expenses Card
                 MetricCard(
                     title = "Expenses",
-                    amount = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)}",
+                    amount = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)}",
                     icon = Icons.Default.ArrowDownward,
                     iconColor = ExpenseRed,
                     bgColor = ExpenseRedLight,
                     modifier = Modifier.weight(1f)
                 )
-
-                // Budget Card
                 MetricCard(
                     title = "Budget",
-                    amount = "₹${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)}",
+                    amount = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)}",
                     icon = Icons.Default.AccountBalance,
                     iconColor = IndigoPrimary,
                     bgColor = IndigoPrimary.copy(alpha = 0.1f),
@@ -201,7 +234,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "₹${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)} of ₹${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)} limit spent",
+                        text = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)} of $currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)} limit spent",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -209,14 +242,14 @@ fun HomeScreen(
             }
         }
 
-        // AI Insight Card Section
+        // AI Insight Card
         item {
             val insightMessage = uiState.aiInsights.firstOrNull()?.message
-                ?: "You spent more on Food this month compared with last month."
+                ?: "Start tracking your expenses to get personalized AI insights."
             AIInsightCard(insightText = insightMessage)
         }
 
-        // Recent Transactions Section Header
+        // Recent Transactions Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -240,13 +273,115 @@ fun HomeScreen(
             }
         }
 
-        // Recent Transactions List Items
-        items(uiState.recentTransactions) { tx ->
-            TransactionItemCard(
-                transaction = tx,
-                onEdit = { /* Action */ },
-                onDelete = { /* Action */ }
+        if (uiState.recentTransactions.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No transactions yet. Add your first transaction!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(uiState.recentTransactions) { tx ->
+                TransactionItemCard(
+                    transaction = tx,
+                    onEdit = { /* Navigate to edit or show dialog */ },
+                    onDelete = { id -> /* Delete via viewmodel */ }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationsBottomSheet(
+    notifications: List<com.navi.smartai.expensetracker.data.network.NetworkNotification>,
+    onDismiss: () -> Unit,
+    onMarkRead: (String) -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                text = "Notifications",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 16.dp)
             )
+
+            if (notifications.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No notifications yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                notifications.forEach { notif ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (notif.isRead)
+                            MaterialTheme.colorScheme.surface
+                        else
+                            IndigoPrimary.copy(alpha = 0.06f),
+                        tonalElevation = if (notif.isRead) 0.dp else 2.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = notif.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (!notif.isRead) FontWeight.Bold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = notif.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (!notif.isRead) {
+                                TextButton(
+                                    onClick = { onMarkRead(notif.id) },
+                                    modifier = Modifier.padding(start = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "Mark read",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IndigoPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

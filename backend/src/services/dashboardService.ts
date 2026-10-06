@@ -52,19 +52,15 @@ export class DashboardService {
 
     if (recentError) throw recentError;
 
-    // 4. Get active budgets for current month
-    let budgets: any[] = [];
+    // 4. Get active budgets for current month — filter in DB for accuracy
     const { data: bData } = await supabase
       .from('budgets')
-      .select('amount, category_id, categories(*)')
-      .eq('user_id', userId);
+      .select('id, amount, category_id, month, year, categories(*)')
+      .eq('user_id', userId)
+      .eq('month', currentMonth)
+      .eq('year', currentYear);
 
-    if (bData) {
-      budgets = bData.filter((b: any) => {
-        const m = String(b.month);
-        return m === monthStr || m === String(currentMonth) || (b.year === currentYear && b.month === currentMonth);
-      });
-    }
+    const budgets: any[] = bData || [];
 
     const totalBudget = budgets.reduce((sum, b) => sum + Number(b.amount || 0), 0);
 

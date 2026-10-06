@@ -362,7 +362,7 @@ private fun CurrencySelectionDialog(
     onDismiss: () -> Unit,
     onCurrencySelected: (String) -> Unit
 ) {
-    val currencies = listOf("INR (₹)", "USD ($)", "EUR (€)", "GBP (£)", "JPY (¥)")
+    val currencies = listOf("INR", "USD", "EUR", "GBP", "JPY", "AUD", "CAD")
 
     AlertDialog(
         onDismissRequest = onDismiss,

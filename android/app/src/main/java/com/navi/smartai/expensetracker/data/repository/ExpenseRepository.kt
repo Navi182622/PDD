@@ -3,6 +3,7 @@ package com.navi.smartai.expensetracker.data.repository
 import com.navi.smartai.expensetracker.data.model.*
 import com.navi.smartai.expensetracker.data.network.ApiService
 import com.navi.smartai.expensetracker.data.network.CreateTransactionPayload
+import com.navi.smartai.expensetracker.data.network.NetworkCategory
 import com.navi.smartai.expensetracker.data.network.NetworkTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,14 @@ class ExpenseRepository private constructor() {
     private val _userProfile = MutableStateFlow(UserProfile())
     val userProfile: StateFlow<UserProfile> = _userProfile.asStateFlow()
 
+    // Dynamic categories fetched from backend — exposed so AddTransactionViewModel can read them
+    private val _apiCategories = MutableStateFlow<List<NetworkCategory>>(emptyList())
+    val apiCategories: StateFlow<List<NetworkCategory>> = _apiCategories.asStateFlow()
+
+    // Notifications from backend
+    private val _notifications = MutableStateFlow<List<com.navi.smartai.expensetracker.data.network.NetworkNotification>>(emptyList())
+    val notifications: StateFlow<List<com.navi.smartai.expensetracker.data.network.NetworkNotification>> = _notifications.asStateFlow()
+
     init {
         refreshFromNetwork()
     }
@@ -53,6 +62,7 @@ class ExpenseRepository private constructor() {
     fun refreshFromNetwork() {
         scope.launch {
             try {
+                // 1. Dashboard data
                 val dashboardRes = apiService.getDashboard()
                 if (dashboardRes.isSuccessful && dashboardRes.body()?.success == true) {
                     val data = dashboardRes.body()?.data
@@ -67,6 +77,7 @@ class ExpenseRepository private constructor() {
                     }
                 }
 
+                // 2. All transactions
                 val txRes = apiService.getTransactions()
                 if (txRes.isSuccessful && txRes.body()?.success == true) {
                     val networkList = txRes.body()?.data ?: emptyList()
@@ -74,6 +85,7 @@ class ExpenseRepository private constructor() {
                     _transactions.value = mappedList
                 }
 
+                // 3. Profile
                 val profileRes = apiService.getProfile()
                 if (profileRes.isSuccessful && profileRes.body()?.success == true) {
                     val p = profileRes.body()?.data
@@ -82,12 +94,14 @@ class ExpenseRepository private constructor() {
                             it.copy(
                                 name = p.fullName ?: it.name,
                                 email = p.email ?: it.email,
-                                phoneNumber = p.phone ?: it.phoneNumber
+                                phoneNumber = p.phone ?: it.phoneNumber,
+                                currency = p.currency ?: it.currency
                             )
                         }
                     }
                 }
 
+                // 4. AI insights
                 val aiRes = apiService.getAiInsights()
                 if (aiRes.isSuccessful && aiRes.body()?.success == true) {
                     val aiList = aiRes.body()?.data ?: emptyList()
@@ -102,6 +116,22 @@ class ExpenseRepository private constructor() {
                         }
                     }
                 }
+
+                // 5. Categories from backend (replaces hardcoded enums in UI)
+                val catRes = apiService.getCategories()
+                if (catRes.isSuccessful && catRes.body()?.success == true) {
+                    val cats = catRes.body()?.data ?: emptyList()
+                    if (cats.isNotEmpty()) {
+                        _apiCategories.value = cats
+                    }
+                }
+
+                // 6. Notifications
+                val notifRes = apiService.getNotifications()
+                if (notifRes.isSuccessful && notifRes.body()?.success == true) {
+                    _notifications.value = notifRes.body()?.data ?: emptyList()
+                }
+
             } catch (e: Exception) {
                 // Fallback to sample data if offline
                 if (_transactions.value.isEmpty()) {
@@ -120,11 +150,19 @@ class ExpenseRepository private constructor() {
         category: ExpenseCategory,
         paymentMethod: PaymentMethod?,
         date: String,
-        description: String
+        description: String,
+        categoryId: String? = null
     ) {
         val payloadType = if (type == TransactionType.INCOME) "income" else "expense"
         val payloadDate = if (date.contains("-")) date else java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        
+        val paymentMethodStr = when (paymentMethod) {
+            PaymentMethod.UPI -> "upi"
+            PaymentMethod.CASH -> "cash"
+            PaymentMethod.CARD -> "card"
+            PaymentMethod.BANK_TRANSFER -> "bank_transfer"
+            null -> null
+        }
+
         scope.launch {
             try {
                 apiService.createTransaction(
@@ -133,7 +171,9 @@ class ExpenseRepository private constructor() {
                         type = payloadType,
                         description = description.ifEmpty { title },
                         merchant = merchant,
-                        date = payloadDate
+                        date = payloadDate,
+                        categoryId = categoryId,
+                        paymentMethod = paymentMethodStr
                     )
                 )
                 refreshFromNetwork()
@@ -167,16 +207,39 @@ class ExpenseRepository private constructor() {
         }
     }
 
+    fun markNotificationRead(id: String) {
+        scope.launch {
+            try {
+                apiService.markNotificationRead(id)
+                _notifications.update { list -> list.map { if (it.id == id) it.copy(isRead = true) else it } }
+            } catch (_: Exception) { }
+        }
+    }
+
     fun updateThemeMode(themeMode: AppThemeMode) {
         _userProfile.update { it.copy(themeMode = themeMode) }
     }
 
     fun updateNotifications(enabled: Boolean) {
         _userProfile.update { it.copy(notificationsEnabled = enabled) }
+        // Persist to backend
+        scope.launch {
+            try {
+                apiService.updateNotificationPreferences(
+                    mapOf("push_notifications" to enabled, "budget_alerts" to enabled)
+                )
+            } catch (_: Exception) { }
+        }
     }
 
     fun updateCurrency(currency: String) {
         _userProfile.update { it.copy(currency = currency) }
+        // Persist currency to backend profile
+        scope.launch {
+            try {
+                apiService.updateProfile(mapOf("currency" to currency))
+            } catch (_: Exception) { }
+        }
     }
 
     private fun recalculateTotals() {
@@ -196,14 +259,25 @@ class ExpenseRepository private constructor() {
         val uiType = if (n.type.lowercase(java.util.Locale.ROOT) == "income") TransactionType.INCOME else TransactionType.EXPENSE
         val catName = n.category?.name?.lowercase(java.util.Locale.ROOT) ?: ""
         val uiCat = when {
-            catName.contains("food") -> ExpenseCategory.FOOD
-            catName.contains("transport") -> ExpenseCategory.TRANSPORT
-            catName.contains("shopping") -> ExpenseCategory.SHOPPING
-            catName.contains("bill") || catName.contains("utility") -> ExpenseCategory.BILLS
-            catName.contains("movie") || catName.contains("entertainment") -> ExpenseCategory.ENTERTAINMENT
+            catName.contains("food") || catName.contains("dining") || catName.contains("restaurant") -> ExpenseCategory.FOOD
+            catName.contains("transport") || catName.contains("travel") || catName.contains("uber") || catName.contains("cab") -> ExpenseCategory.TRANSPORT
+            catName.contains("shopping") || catName.contains("amazon") || catName.contains("fashion") -> ExpenseCategory.SHOPPING
+            catName.contains("bill") || catName.contains("utility") || catName.contains("electric") -> ExpenseCategory.BILLS
+            catName.contains("movie") || catName.contains("entertainment") || catName.contains("streaming") -> ExpenseCategory.ENTERTAINMENT
             catName.contains("salary") -> ExpenseCategory.SALARY
             catName.contains("freelance") -> ExpenseCategory.FREELANCE
+            catName.contains("investment") || catName.contains("stocks") -> ExpenseCategory.INVESTMENT
+            catName.contains("gift") -> ExpenseCategory.GIFT
             else -> ExpenseCategory.OTHER
+        }
+
+        // Map payment_method string from backend to PaymentMethod enum
+        val uiPayment = when (n.paymentMethod?.lowercase(java.util.Locale.ROOT)) {
+            "upi" -> PaymentMethod.UPI
+            "cash" -> PaymentMethod.CASH
+            "card", "credit_card", "debit_card" -> PaymentMethod.CARD
+            "bank_transfer", "neft", "rtgs", "imps" -> PaymentMethod.BANK_TRANSFER
+            else -> PaymentMethod.UPI  // default
         }
 
         return Transaction(
@@ -213,7 +287,7 @@ class ExpenseRepository private constructor() {
             amount = n.amount,
             type = uiType,
             category = uiCat,
-            paymentMethod = PaymentMethod.UPI,
+            paymentMethod = uiPayment,
             date = n.transactionDate ?: n.date ?: "Today",
             description = n.description ?: ""
         )
@@ -226,6 +300,15 @@ class ExpenseRepository private constructor() {
         fun getInstance(): ExpenseRepository {
             return instance ?: synchronized(this) {
                 instance ?: ExpenseRepository().also { instance = it }
+            }
+        }
+
+        /**
+         * Reset the singleton — call on user logout to clear all cached data.
+         */
+        fun resetInstance() {
+            synchronized(this) {
+                instance = null
             }
         }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.navi.smartai.expensetracker.ui.theme.IndigoPrimary
@@ -36,6 +37,7 @@ fun LoginScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by authViewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
     LaunchedEffect(uiState.isLoggedIn) {
         if (uiState.isLoggedIn) {
@@ -64,7 +66,7 @@ fun LoginScreen(
                     uiState = uiState,
                     onPhoneChange = { authViewModel.onPhoneNumberChange(it) },
                     onSendOtpClick = { authViewModel.sendOtp() },
-                    onGoogleClick = { authViewModel.loginWithGoogle() }
+                    onGoogleClick = { authViewModel.startGoogleOAuth(context) }
                 )
             }
         }

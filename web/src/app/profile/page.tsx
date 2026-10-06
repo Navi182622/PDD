@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from 'next-themes'
+import { createClient } from '@/lib/supabase/client'
 import { Loader2, LogOut, User, Mail, Phone, Save, CreditCard, Moon, Sun, Monitor, Bell, Shield, Lock, FileText, Download, CheckCircle, Key, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -33,6 +34,7 @@ export default function ProfilePage() {
   const [emailNotifications, setEmailNotifications] = useState(true)
   const [pushNotifications, setPushNotifications] = useState(true)
   const [budgetAlerts, setBudgetAlerts] = useState(true)
+  const [prefSaving, setPrefSaving] = useState(false)
   const [exporting, setExporting] = useState(false)
 
   // Security form states
@@ -64,6 +66,21 @@ export default function ProfilePage() {
     }
 
     fetchProfile()
+
+    // Load notification preferences from backend DB
+    const fetchPreferences = async () => {
+      try {
+        const res = await apiFetch<{ success: boolean; data: any }>('/notifications/preferences')
+        if (res.success && res.data) {
+          setEmailNotifications(res.data.email_notifications ?? true)
+          setPushNotifications(res.data.push_notifications ?? true)
+          setBudgetAlerts(res.data.budget_alerts ?? true)
+        }
+      } catch {
+        // Use default values silently
+      }
+    }
+    fetchPreferences()
   }, [])
 
   const handleSave = async (e: React.FormEvent) => {
@@ -92,9 +109,24 @@ export default function ProfilePage() {
     }
   }
 
-  const handleSavePreferences = (e: React.FormEvent) => {
+  const handleSavePreferences = async (e: React.FormEvent) => {
     e.preventDefault()
-    toast.success('Notification preferences updated')
+    setPrefSaving(true)
+    try {
+      await apiFetch('/notifications/preferences', {
+        method: 'PUT',
+        body: JSON.stringify({
+          email_notifications: emailNotifications,
+          push_notifications: pushNotifications,
+          budget_alerts: budgetAlerts,
+        })
+      })
+      toast.success('Notification preferences saved')
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save preferences')
+    } finally {
+      setPrefSaving(false)
+    }
   }
 
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -103,17 +135,30 @@ export default function ProfilePage() {
       toast.error('Please enter a new password')
       return
     }
+    if (newPassword.length < 6) {
+      toast.error('Password must be at least 6 characters')
+      return
+    }
     if (newPassword !== confirmPassword) {
       toast.error('Passwords do not match')
       return
     }
     setPasswordSaving(true)
-    setTimeout(() => {
+    try {
+      const supabase = createClient()
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) {
+        toast.error(error.message || 'Failed to update password')
+      } else {
+        setNewPassword('')
+        setConfirmPassword('')
+        toast.success('Password updated successfully')
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update password')
+    } finally {
       setPasswordSaving(false)
-      setNewPassword('')
-      setConfirmPassword('')
-      toast.success('Password update request recorded')
-    }, 800)
+    }
   }
 
   const handleExportData = async () => {
@@ -377,9 +422,10 @@ export default function ProfilePage() {
               <div className="pt-4 border-t border-border flex justify-end">
                 <button
                   type="submit"
-                  className="h-11 px-6 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={prefSaving}
+                  className="h-11 px-6 bg-primary text-primary-foreground font-medium rounded-xl hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Save className="w-4 h-4" /> Save Preferences
+                  {prefSaving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : <><Save className="w-4 h-4" /> Save Preferences</>}
                 </button>
               </div>
             </form>

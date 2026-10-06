@@ -21,9 +21,11 @@ data class NetworkTransaction(
     @SerializedName("type") val type: String,
     @SerializedName("description") val description: String?,
     @SerializedName("merchant") val merchant: String?,
+    @SerializedName("payment_method") val paymentMethod: String?,
     @SerializedName("date") val date: String?,
     @SerializedName("transaction_date") val transactionDate: String?,
-    @SerializedName("category") val category: NetworkCategory?
+    @SerializedName("category") val category: NetworkCategory?,
+    @SerializedName("category_id") val categoryId: String?
 )
 
 data class NetworkCategory(
@@ -63,12 +65,39 @@ data class NetworkOcrResult(
     @SerializedName("suggested_category") val suggestedCategory: String?
 )
 
+data class NetworkVoiceResult(
+    @SerializedName("amount") val amount: Double?,
+    @SerializedName("type") val type: String?,
+    @SerializedName("category") val category: String?,
+    @SerializedName("merchant") val merchant: String?,
+    @SerializedName("description") val description: String?,
+    @SerializedName("confidence") val confidence: Double?
+)
+
+data class NetworkNotification(
+    @SerializedName("id") val id: String,
+    @SerializedName("type") val type: String,
+    @SerializedName("title") val title: String,
+    @SerializedName("message") val message: String,
+    @SerializedName("is_read") val isRead: Boolean,
+    @SerializedName("created_at") val createdAt: String?
+)
+
+data class NetworkNotificationPrefs(
+    @SerializedName("email_notifications") val emailNotifications: Boolean,
+    @SerializedName("push_notifications") val pushNotifications: Boolean,
+    @SerializedName("budget_alerts") val budgetAlerts: Boolean,
+    @SerializedName("theme") val theme: String?
+)
+
 data class CreateTransactionPayload(
     @SerializedName("amount") val amount: Double,
     @SerializedName("type") val type: String,
     @SerializedName("description") val description: String,
     @SerializedName("merchant") val merchant: String,
-    @SerializedName("date") val date: String
+    @SerializedName("date") val date: String,
+    @SerializedName("category_id") val categoryId: String? = null,
+    @SerializedName("payment_method") val paymentMethod: String? = null
 )
 
 interface ApiService {
@@ -87,6 +116,9 @@ interface ApiService {
     @DELETE("transactions/{id}")
     suspend fun deleteTransaction(@Path("id") id: String): Response<ApiResponse<Unit>>
 
+    @GET("categories")
+    suspend fun getCategories(): Response<ApiResponse<List<NetworkCategory>>>
+
     @GET("profile")
     suspend fun getProfile(): Response<ApiResponse<NetworkProfile>>
 
@@ -96,11 +128,26 @@ interface ApiService {
     @GET("ai/insights")
     suspend fun getAiInsights(): Response<ApiResponse<List<NetworkAiInsight>>>
 
+    @GET("notifications")
+    suspend fun getNotifications(): Response<ApiResponse<List<NetworkNotification>>>
+
+    @PUT("notifications/{id}/read")
+    suspend fun markNotificationRead(@Path("id") id: String): Response<ApiResponse<Unit>>
+
+    @GET("notifications/preferences")
+    suspend fun getNotificationPreferences(): Response<ApiResponse<NetworkNotificationPrefs>>
+
+    @PUT("notifications/preferences")
+    suspend fun updateNotificationPreferences(@Body prefs: Map<String, Any>): Response<ApiResponse<NetworkNotificationPrefs>>
+
     @Multipart
     @POST("ocr/process")
     suspend fun processReceipt(
         @Part receipt: MultipartBody.Part
     ): Response<ApiResponse<NetworkOcrResult>>
+
+    @POST("voice/parse")
+    suspend fun parseVoice(@Body body: Map<String, String>): Response<ApiResponse<NetworkVoiceResult>>
 
     companion object {
         private const val BASE_URL = "http://10.0.2.2:5000/api/v1/"

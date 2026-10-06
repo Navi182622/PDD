@@ -76,6 +76,8 @@ fun NavGraph(
             ProfileScreen(
                 profileViewModel = profileViewModel,
                 onLogoutClick = {
+                    // Reset repository singleton to clear all cached user data on logout
+                    com.navi.smartai.expensetracker.data.repository.ExpenseRepository.resetInstance()
                     authViewModel.logout()
                     navController.navigate("login") {
                         popUpTo(0) { inclusive = true }

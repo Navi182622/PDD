@@ -18,6 +18,11 @@ import aiRoutes from './routes/aiRoutes';
 import ocrRoutes from './routes/ocrRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import goalRoutes from './routes/goalRoutes';
+import subscriptionRoutes from './routes/subscriptionRoutes';
+import healthRoutes from './routes/healthRoutes';
+import searchRoutes from './routes/searchRoutes';
+import whatifRoutes from './routes/whatifRoutes';
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -54,6 +59,11 @@ app.use('/api/v1/ai', aiRoutes);
 app.use('/api/v1/ocr', ocrRoutes);
 app.use('/api/v1/voice', voiceRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/goals', goalRoutes);
+app.use('/api/v1/subscriptions', subscriptionRoutes);
+app.use('/api/v1/financial-health', healthRoutes);
+app.use('/api/v1/search', searchRoutes);
+app.use('/api/v1/whatif', whatifRoutes);
 
 // Global Error Handler (must be after routes)
 app.use(errorHandler);
