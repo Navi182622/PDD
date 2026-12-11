@@ -45,6 +45,11 @@ fun NavGraph(
                     navController.navigate(BottomNavItem.Transactions.route) {
                         launchSingleTop = true
                     }
+                },
+                onNavigateFeature = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -84,6 +89,34 @@ fun NavGraph(
                     }
                 }
             )
+        }
+
+        composable("ai_coach") {
+            AiCoachScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable("budgets") {
+            val currency = profileViewModel.uiState.value.userProfile.currency
+            BudgetsScreen(currency = currency, onBack = { navController.popBackStack() })
+        }
+
+        composable("goals") {
+            val currency = profileViewModel.uiState.value.userProfile.currency
+            GoalsScreen(currency = currency, onBack = { navController.popBackStack() })
+        }
+
+        composable("subscriptions") {
+            val currency = profileViewModel.uiState.value.userProfile.currency
+            SubscriptionsScreen(currency = currency, onBack = { navController.popBackStack() })
+        }
+
+        composable("financial_health") {
+            FinancialHealthScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable("whatif") {
+            val currency = profileViewModel.uiState.value.userProfile.currency
+            WhatIfScreen(currency = currency, onBack = { navController.popBackStack() })
         }
     }
 }

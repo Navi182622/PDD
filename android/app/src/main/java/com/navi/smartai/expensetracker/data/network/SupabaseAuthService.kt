@@ -26,6 +26,19 @@ data class RefreshTokenRequest(
     @SerializedName("refresh_token") val refreshToken: String
 )
 
+data class EmailAuthRequest(
+    @SerializedName("email") val email: String,
+    @SerializedName("password") val password: String
+)
+
+data class RegisterRequest(
+    @SerializedName("email") val email: String,
+    @SerializedName("password") val password: String,
+    @SerializedName("first_name") val firstName: String = "",
+    @SerializedName("last_name") val lastName: String = "",
+    @SerializedName("phone") val phone: String = ""
+)
+
 data class SupabaseUser(
     @SerializedName("id") val id: String,
     @SerializedName("email") val email: String?,
@@ -36,12 +49,12 @@ data class SupabaseUser(
 )
 
 data class AuthSessionResponse(
-    @SerializedName("access_token") val accessToken: String,
-    @SerializedName("refresh_token") val refreshToken: String?,
-    @SerializedName("token_type") val tokenType: String?,
-    @SerializedName("expires_in") val expiresIn: Long?,
-    @SerializedName("expires_at") val expiresAt: Long?,
-    @SerializedName("user") val user: SupabaseUser?
+    @SerializedName("access_token") val accessToken: String? = null,
+    @SerializedName("refresh_token") val refreshToken: String? = null,
+    @SerializedName("token_type") val tokenType: String? = null,
+    @SerializedName("expires_in") val expiresIn: Long? = null,
+    @SerializedName("expires_at") val expiresAt: Long? = null,
+    @SerializedName("user") val user: SupabaseUser? = null
 )
 
 interface SupabaseAuthService {
@@ -56,6 +69,18 @@ interface SupabaseAuthService {
     suspend fun verifyOtp(
         @Header("apikey") apiKey: String = SUPABASE_ANON_KEY,
         @Body request: VerifyOtpRequest
+    ): Response<AuthSessionResponse>
+
+    @POST("token?grant_type=password")
+    suspend fun signInWithEmail(
+        @Header("apikey") apiKey: String = SUPABASE_ANON_KEY,
+        @Body request: EmailAuthRequest
+    ): Response<AuthSessionResponse>
+
+    @POST("signup")
+    suspend fun signUpWithEmail(
+        @Header("apikey") apiKey: String = SUPABASE_ANON_KEY,
+        @Body request: EmailAuthRequest
     ): Response<AuthSessionResponse>
 
     @POST("token?grant_type=refresh_token")

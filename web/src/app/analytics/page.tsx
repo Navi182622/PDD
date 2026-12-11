@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { useRealtime } from '@/hooks/useRealtime'
 import { formatCurrency, getCurrencySymbol } from '@/lib/formatters'
 import { Loader2, TrendingUp, TrendingDown, PieChart as PieChartIcon } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } from 'recharts'
@@ -25,27 +26,43 @@ interface AnalyticsData {
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#ffc658', '#82ca9d', '#a4de6c'];
 
 export default function AnalyticsPage() {
-  const { currency } = useAuth()
+  const { currency, user } = useAuth()
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const fetchAnalytics = async () => {
-      try {
-        const response = await apiFetch<{ success: boolean, data: AnalyticsData }>('/analytics')
-        if (response.success) {
-          setData(response.data)
-        }
-      } catch (err: any) {
-        setError(err.message || 'Failed to load analytics')
-      } finally {
-        setLoading(false)
+  const fetchAnalytics = async () => {
+    try {
+      const response = await apiFetch<{ success: boolean, data: AnalyticsData }>('/analytics')
+      if (response.success) {
+        setData(response.data)
       }
+    } catch (err: any) {
+      setError(err.message || 'Failed to load analytics')
+    } finally {
+      setLoading(false)
     }
+  }
 
+  useEffect(() => {
     fetchAnalytics()
   }, [])
+
+  useRealtime({
+    table: 'transactions',
+    userId: user?.id,
+    onDataChange: () => {
+      fetchAnalytics()
+    },
+  })
+
+  useRealtime({
+    table: 'budgets',
+    userId: user?.id,
+    onDataChange: () => {
+      fetchAnalytics()
+    },
+  })
 
   if (loading) {
     return (

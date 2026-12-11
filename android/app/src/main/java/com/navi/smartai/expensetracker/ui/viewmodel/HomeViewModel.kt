@@ -55,6 +55,14 @@ class HomeViewModel(
         repository.markNotificationRead(id)
     }
 
+    fun markAllNotificationsRead() {
+        repository.markAllNotificationsRead()
+    }
+
+    fun deleteNotification(id: String) {
+        repository.deleteNotification(id)
+    }
+
     fun refreshData() {
         repository.refreshFromNetwork()
     }

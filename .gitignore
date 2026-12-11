@@ -28,3 +28,9 @@ backend/src/**/*.js
 backend/src/**/*.d.ts
 backend/src/**/*.map
 
+# Python & Test Runtime Artifacts
+__pycache__/
+.pytest_cache/
+reports/
+
+

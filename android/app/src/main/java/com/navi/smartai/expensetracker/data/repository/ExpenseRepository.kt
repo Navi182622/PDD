@@ -3,10 +3,13 @@ package com.navi.smartai.expensetracker.data.repository
 import com.navi.smartai.expensetracker.data.model.*
 import com.navi.smartai.expensetracker.data.network.ApiService
 import com.navi.smartai.expensetracker.data.network.CreateTransactionPayload
+import com.navi.smartai.expensetracker.data.network.UpdateTransactionPayload
 import com.navi.smartai.expensetracker.data.network.NetworkCategory
 import com.navi.smartai.expensetracker.data.network.NetworkTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +60,18 @@ class ExpenseRepository private constructor() {
 
     init {
         refreshFromNetwork()
+        startPeriodicSync()
+    }
+
+    private fun startPeriodicSync() {
+        scope.launch {
+            while (isActive) {
+                delay(15_000L)
+                if (com.navi.smartai.expensetracker.data.network.SessionManager.get()?.getAccessTokenSync() != null) {
+                    refreshFromNetwork()
+                }
+            }
+        }
     }
 
     fun refreshFromNetwork() {
@@ -71,7 +86,8 @@ class ExpenseRepository private constructor() {
                             it.copy(
                                 totalBalance = data.totalBalance,
                                 totalIncome = data.monthlyIncome,
-                                totalExpenses = data.monthlyExpense
+                                totalExpenses = data.monthlyExpense,
+                                budgetLimit = if (data.totalBudget > 0) data.totalBudget else it.budgetLimit
                             )
                         }
                     }
@@ -207,12 +223,88 @@ class ExpenseRepository private constructor() {
         }
     }
 
+    fun editTransaction(
+        id: String,
+        title: String,
+        merchant: String,
+        amount: Double,
+        type: TransactionType,
+        category: ExpenseCategory,
+        paymentMethod: PaymentMethod?,
+        date: String,
+        description: String,
+        categoryId: String? = null
+    ) {
+        val payloadType = if (type == TransactionType.INCOME) "income" else "expense"
+        val payloadDate = if (date.contains("-")) date else java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val paymentMethodStr = when (paymentMethod) {
+            PaymentMethod.UPI -> "upi"
+            PaymentMethod.CASH -> "cash"
+            PaymentMethod.CARD -> "card"
+            PaymentMethod.BANK_TRANSFER -> "bank_transfer"
+            null -> null
+        }
+
+        scope.launch {
+            try {
+                apiService.updateTransaction(
+                    id,
+                    UpdateTransactionPayload(
+                        amount = amount,
+                        type = payloadType,
+                        description = description.ifEmpty { title },
+                        merchant = merchant,
+                        date = payloadDate,
+                        categoryId = categoryId,
+                        paymentMethod = paymentMethodStr
+                    )
+                )
+                refreshFromNetwork()
+            } catch (e: Exception) {
+                // Optimistic local update on network failure
+                _transactions.update { current ->
+                    current.map { tx ->
+                        if (tx.id == id) tx.copy(
+                            title = title, merchant = merchant, amount = amount,
+                            type = type, category = category,
+                            paymentMethod = paymentMethod, date = date, description = description
+                        ) else tx
+                    }
+                }
+                recalculateTotals()
+            }
+        }
+    }
+
     fun markNotificationRead(id: String) {
         scope.launch {
             try {
                 apiService.markNotificationRead(id)
                 _notifications.update { list -> list.map { if (it.id == id) it.copy(isRead = true) else it } }
             } catch (_: Exception) { }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        scope.launch {
+            try {
+                apiService.markAllNotificationsRead()
+                _notifications.update { list -> list.map { it.copy(isRead = true) } }
+            } catch (_: Exception) {
+                // Optimistic local mark-all-read
+                _notifications.update { list -> list.map { it.copy(isRead = true) } }
+            }
+        }
+    }
+
+    fun deleteNotification(id: String) {
+        scope.launch {
+            try {
+                apiService.deleteNotification(id)
+                _notifications.update { list -> list.filterNot { it.id == id } }
+            } catch (_: Exception) {
+                _notifications.update { list -> list.filterNot { it.id == id } }
+            }
         }
     }
 
@@ -239,6 +331,36 @@ class ExpenseRepository private constructor() {
             try {
                 apiService.updateProfile(mapOf("currency" to currency))
             } catch (_: Exception) { }
+        }
+    }
+
+    suspend fun updateProfileDetails(name: String, phone: String) {
+        val updates = buildMap<String, String> {
+            if (name.isNotBlank()) put("full_name", name)
+            if (phone.isNotBlank()) put("phone", phone)
+        }
+        if (updates.isEmpty()) return
+        try {
+            val res = apiService.updateProfile(updates)
+            if (res.isSuccessful && res.body()?.success == true) {
+                val p = res.body()?.data
+                if (p != null) {
+                    _userProfile.update {
+                        it.copy(
+                            name = p.fullName ?: it.name,
+                            phoneNumber = p.phone ?: it.phoneNumber
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Optimistic local update
+            _userProfile.update {
+                it.copy(
+                    name = name.ifBlank { it.name },
+                    phoneNumber = phone.ifBlank { it.phoneNumber }
+                )
+            }
         }
     }
 

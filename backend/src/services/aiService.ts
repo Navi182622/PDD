@@ -17,6 +17,7 @@ async function callGemini(prompt: string): Promise<string> {
   const response = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(4000),
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
@@ -349,40 +350,130 @@ If "today" is mentioned, use today's date. If amount is in rupees/rs, extract th
    * Conversational chat query
    */
   public async chatQuery(userId: string, prompt: string): Promise<{ reply: string }> {
-    try {
-      const { data: transactions } = await supabase
+    const [{ data: transactions }, { data: budgets }] = await Promise.all([
+      supabase
         .from('transactions')
-        .select('type, amount, description, merchant, categories(name)')
+        .select('type, amount, description, merchant, date, categories(name)')
         .eq('user_id', userId)
         .order('date', { ascending: false })
-        .limit(20);
+        .limit(50),
+      supabase
+        .from('budgets')
+        .select('amount, month, year')
+        .eq('user_id', userId),
+    ]);
 
-      const txSummary = transactions?.slice(0, 10).map(t =>
+    const txList = transactions || [];
+
+    try {
+      const txSummary = txList.slice(0, 10).map(t =>
         `${t.type}: ₹${t.amount} - ${(t.categories as any)?.name || 'Unknown'} - ${t.description || t.merchant || ''}`
       ).join('\n') || 'No transactions yet.';
 
-      const geminiPrompt = `You are a helpful financial assistant for an expense tracker app. Answer the user's question based on their recent transactions.
+      const geminiPrompt = `You are a helpful financial assistant for an expense tracker app. Answer the user's question based on their recent transactions and app features (Add Transaction, Budgets, Goals, Subscriptions, Financial Health, What-If Planner, Receipt Scanner).
 
 Recent transactions:
 ${txSummary}
 
 User question: "${prompt}"
 
-Provide a concise, helpful response in 2-3 sentences. Be specific with numbers when possible.`;
+Provide a concise, helpful, directly relevant response in 2-4 sentences. If they ask to add an amount or perform an action, give clear step-by-step instructions.`;
 
       const result = await callGemini(geminiPrompt);
-      return { reply: result.trim() };
+      if (result && result.trim().length > 0) {
+        return { reply: result.trim() };
+      }
     } catch {
-      // Fallback
-      const q = prompt.toLowerCase();
-      if (/save|saving/.test(q)) {
-        return { reply: 'To boost savings: 1) Follow the 50/30/20 rule, 2) Set monthly category budget alerts, 3) Review recurring subscriptions.' };
-      }
-      if (/budget|limit/.test(q)) {
-        return { reply: 'Check your budget status under the Analytics tab. Set category-specific budgets to track spending limits.' };
-      }
-      return { reply: 'I am your Smart AI Expense Assistant. Ask me about spending analysis, category limits, or savings recommendations!' };
+      // Fall through to smart context-aware local assistant
     }
+
+    return { reply: this.smartChatFallback(prompt, txList, budgets || []) };
+  }
+
+  private smartChatFallback(prompt: string, txList: any[], budgets: any[]): string {
+    const q = prompt.toLowerCase().trim();
+    const totalIncome = txList.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
+    const totalExpense = txList.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+    const balance = totalIncome - totalExpense;
+
+    const categoryTotals: Record<string, number> = {};
+    let biggestTx: any = null;
+    txList.filter(t => t.type === 'expense').forEach(t => {
+      const cat = (t.categories as any)?.name || 'Other';
+      const amt = Number(t.amount || 0);
+      categoryTotals[cat] = (categoryTotals[cat] || 0) + amt;
+      if (!biggestTx || amt > Number(biggestTx.amount || 0)) biggestTx = t;
+    });
+    const topCategory = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1])[0];
+
+    // 1. Add / log / record transaction intent (e.g. "add 600", "add 900 for food", "how to add")
+    const amountMatch = prompt.match(/\d+(\.\d+)?/);
+    if (/\b(add|log|record|enter|create|new)\b/.test(q) && (amountMatch || /expense|income|transaction|money|amount/.test(q))) {
+      const amtText = amountMatch ? `₹${amountMatch[0]}` : 'your amount';
+      const guessedCat = this.categorizeTextFallback(prompt);
+      const catHint = guessedCat.category_name !== 'Other Expense'
+        ? ` and choose **${guessedCat.category_name}** (${guessedCat.type})`
+        : ' and select a category (e.g., Food & Dining, Transport, Bills)';
+      return `To add ${amtText}:\n1) Open the **Add** tab (bottom bar on Android, or **Add Transaction** in the Web sidebar).\n2) Select **Expense** or **Income**.\n3) Enter **${amountMatch ? amountMatch[0] : 'the amount'}**${catHint}.\n4) Tap **Save Transaction** — it will sync automatically across Web and Android!`;
+    }
+
+    // 2. Greetings / small talk
+    if (/^(hi+|hello+|hey+|good\s*(morning|afternoon|evening)|how are you\??|what'?s up\??)[!.\s]*$/.test(q)) {
+      if (txList.length === 0) {
+        return `Hi! I'm doing great and ready to help. You don't have any transactions recorded yet—open the **Add** tab to log your first expense or income, and I'll start analyzing your spending!`;
+      }
+      return `Hi! I'm doing great. Here's your quick snapshot: **₹${totalIncome.toLocaleString('en-IN')}** income, **₹${totalExpense.toLocaleString('en-IN')}** expenses, and **₹${balance.toLocaleString('en-IN')}** balance across ${txList.length} recent transactions. Ask me about your top spending, budgets, or how to add a transaction!`;
+    }
+
+    // 3. Biggest / top / where did I spend
+    if (/spend|spent|expense|biggest|most|top|category|where|breakdown/.test(q)) {
+      if (txList.filter(t => t.type === 'expense').length === 0) {
+        return `You haven't logged any expenses yet. Go to **Add Transaction** to record an expense, and I'll show your top categories and spending breakdown.`;
+      }
+      const topStr = topCategory ? `Your highest spending category is **${topCategory[0]}** (₹${topCategory[1].toLocaleString('en-IN')}). ` : '';
+      const bigStr = biggestTx ? `Your largest single expense was **₹${Number(biggestTx.amount).toLocaleString('en-IN')}** (${biggestTx.merchant || biggestTx.description || 'Expense'}).` : '';
+      return `Your total recorded expenses are **₹${totalExpense.toLocaleString('en-IN')}**. ${topStr}${bigStr}`.trim();
+    }
+
+    // 4. Balance / income / summary
+    if (/balance|income|earn|total|summary|overview/.test(q)) {
+      return `Your current summary: **Total Income:** ₹${totalIncome.toLocaleString('en-IN')} | **Total Expenses:** ₹${totalExpense.toLocaleString('en-IN')} | **Net Balance:** ₹${balance.toLocaleString('en-IN')}.`;
+    }
+
+    // 5. Budget / limit
+    if (/budget|limit|overspend/.test(q)) {
+      const now = new Date();
+      const totalBudget = budgets
+        .filter(b => Number(b.month) === now.getMonth() + 1 && Number(b.year) === now.getFullYear())
+        .reduce((s, b) => s + Number(b.amount || 0), 0);
+      if (totalBudget > 0) {
+        const pct = Math.round((totalExpense / totalBudget) * 100);
+        return `Your monthly budget is **₹${totalBudget.toLocaleString('en-IN')}**, and you've spent **₹${totalExpense.toLocaleString('en-IN')}** (${pct}% used). You can adjust limits anytime in the **Budgets** section.`;
+      }
+      return `You haven't set a budget for this month yet. Open **Budgets** (Sidebar on Web, or Smart Features on Android Home) and tap **+** to set a monthly spending limit.`;
+    }
+
+    // 6. Save / savings / tips
+    if (/save|saving|tip|reduce|cut/.test(q)) {
+      const tipCat = topCategory ? `Start by trimming **${topCategory[0]}** (currently ₹${topCategory[1].toLocaleString('en-IN')}). ` : '';
+      return `${tipCat}You can also test monthly cuts in the **What-If Planner** or set a target in **Goals** to automate your savings.`;
+    }
+
+    // 7. Goals / Subscriptions / Health / What-if / Receipt
+    if (/goal|target/.test(q)) {
+      return `Open **Goals** from the Web sidebar or Android **Smart Features** grid to create a savings target and track your progress bar.`;
+    }
+    if (/sub|recurring|netflix|spotify/.test(q)) {
+      return `Open **Subscriptions** to track recurring monthly/yearly bills and upcoming renewal dates.`;
+    }
+    if (/health|score/.test(q)) {
+      return `Open **Financial Health** to view your 0–100 wellness score based on your savings rate, emergency buffer, and budget adherence.`;
+    }
+    if (/receipt|scan|ocr|voice/.test(q)) {
+      return `On **Add Transaction** (or **Receipt Scanner** on Web), you can upload a receipt photo for automatic OCR extraction or use Voice Input to auto-fill details.`;
+    }
+
+    return `I've checked your ${txList.length} recent transactions (Income: ₹${totalIncome.toLocaleString('en-IN')}, Expenses: ₹${totalExpense.toLocaleString('en-IN')}). Try asking things like *"How much did I spend?"*, *"Add 600 for food"*, *"What is my budget?"*, or *"How can I save more?"*.`;
   }
 }
 

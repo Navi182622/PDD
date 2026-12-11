@@ -36,6 +36,7 @@ export const formatDate = (dateString: string) => {
   if (!dateString) return ''
   
   const date = new Date(dateString)
+  if (isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
     month: 'short',
@@ -47,6 +48,7 @@ export const formatRelativeTime = (dateString: string) => {
   if (!dateString) return ''
 
   const date = new Date(dateString)
+  if (isNaN(date.getTime())) return ''
   const now = new Date()
   
   // Reset time portions for accurate day calculations

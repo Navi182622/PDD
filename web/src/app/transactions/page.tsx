@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { useRealtime } from '@/hooks/useRealtime'
 import { formatCurrency, formatDate } from '@/lib/formatters'
 import { Loader2, Search, Filter, Trash2, ArrowUpRight, ArrowDownRight, ArrowUpDown, Calendar, Edit, X, Check } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -28,7 +29,7 @@ interface Transaction {
 type SortOption = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc'
 
 export default function TransactionsPage() {
-  const { currency } = useAuth()
+  const { currency, user } = useAuth()
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -49,6 +50,14 @@ export default function TransactionsPage() {
   useEffect(() => {
     fetchTransactions()
   }, [])
+
+  useRealtime({
+    table: 'transactions',
+    userId: user?.id,
+    onDataChange: () => {
+      fetchTransactions()
+    },
+  })
 
   const fetchTransactions = async () => {
     try {
@@ -121,19 +130,24 @@ export default function TransactionsPage() {
   }
 
   let filteredTransactions = transactions.filter(t => {
-    const matchesSearch = 
-      t.description.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      (t.merchant && t.merchant.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (t.category && t.category.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    const desc = (t.description || '').toLowerCase()
+    const merch = (t.merchant || '').toLowerCase()
+    const catName = (t.category?.name || '').toLowerCase()
+    const q = searchQuery.toLowerCase()
+    const matchesSearch =
+      desc.includes(q) ||
+      merch.includes(q) ||
+      catName.includes(q)
     
     const matchesType = filterType === 'all' || t.type === filterType
     
+    const rawDate = t.transaction_date || (t as any).date || ''
     let matchesDate = true
-    if (dateFrom) {
-      matchesDate = matchesDate && new Date(t.transaction_date) >= new Date(dateFrom)
+    if (dateFrom && rawDate) {
+      matchesDate = matchesDate && new Date(rawDate) >= new Date(dateFrom)
     }
-    if (dateTo) {
-      matchesDate = matchesDate && new Date(t.transaction_date) <= new Date(dateTo)
+    if (dateTo && rawDate) {
+      matchesDate = matchesDate && new Date(rawDate) <= new Date(dateTo)
     }
 
     return matchesSearch && matchesType && matchesDate
@@ -141,11 +155,13 @@ export default function TransactionsPage() {
 
   // Sort
   filteredTransactions.sort((a, b) => {
+    const dateA = new Date(a.transaction_date || (a as any).date || 0).getTime()
+    const dateB = new Date(b.transaction_date || (b as any).date || 0).getTime()
     switch (sortBy) {
       case 'date-desc':
-        return new Date(b.transaction_date).getTime() - new Date(a.transaction_date).getTime()
+        return dateB - dateA
       case 'date-asc':
-        return new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime()
+        return dateA - dateB
       case 'amount-desc':
         return b.amount - a.amount
       case 'amount-asc':
@@ -161,7 +177,7 @@ export default function TransactionsPage() {
   let groupedTransactions: Record<string, Transaction[]> = {}
   if (isSortedByDate) {
     groupedTransactions = filteredTransactions.reduce((groups, transaction) => {
-      const date = formatDate(transaction.transaction_date)
+      const date = formatDate(transaction.transaction_date || (transaction as any).date || '') || 'Unknown Date'
       if (!groups[date]) {
         groups[date] = []
       }

@@ -13,6 +13,8 @@ interface AuthContextType {
   setCurrency: (c: string) => void
   refreshProfile: () => Promise<void>
   signInWithGoogle: () => Promise<{ error: Error | null }>
+  signInWithEmail: (email: string, password: string) => Promise<{ error: Error | null }>
+  signUpWithEmail: (email: string, password: string, details?: { firstName?: string; lastName?: string; phone?: string }) => Promise<{ error: Error | null; needsConfirmation?: boolean }>
   signInWithPhone: (phone: string) => Promise<{ error: Error | null }>
   verifyPhoneOtp: (phone: string, token: string) => Promise<{ error: Error | null; session: Session | null }>
   signOut: () => Promise<void>
@@ -27,6 +29,8 @@ const AuthContext = createContext<AuthContextType>({
   setCurrency: () => {},
   refreshProfile: async () => {},
   signInWithGoogle: async () => ({ error: null }),
+  signInWithEmail: async () => ({ error: null }),
+  signUpWithEmail: async () => ({ error: null }),
   signInWithPhone: async () => ({ error: null }),
   verifyPhoneOtp: async () => ({ error: null, session: null }),
   signOut: async () => {},
@@ -60,7 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const token = data.session?.access_token
       if (!token) return
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api/v1'
       const res = await fetch(`${apiUrl}/profile`, {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -106,6 +110,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       })
       return { error: error ? new Error(error.message) : null }
+    } catch (err: any) {
+      return { error: err }
+    }
+  }
+
+  const signInWithEmail = async (email: string, password: string): Promise<{ error: Error | null }> => {
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      if (error) {
+        return { error: new Error(error.message) }
+      }
+      if (data.session) {
+        setSession(data.session)
+        setUser(data.session.user)
+      }
+      return { error: null }
+    } catch (err: any) {
+      return { error: err }
+    }
+  }
+
+  const signUpWithEmail = async (
+    email: string,
+    password: string,
+    details?: { firstName?: string; lastName?: string; phone?: string }
+  ): Promise<{ error: Error | null; needsConfirmation?: boolean }> => {
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api/v1'
+      const regRes = await fetch(`${apiUrl}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          first_name: details?.firstName?.trim() || '',
+          last_name: details?.lastName?.trim() || '',
+          phone: details?.phone?.trim() || '',
+        }),
+      })
+      const regJson = await regRes.json().catch(() => ({}))
+      if (!regRes.ok || !regJson.success) {
+        return { error: new Error(regJson.message || 'Failed to create account') }
+      }
+
+      // Immediately sign in with the newly confirmed account
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      if (error) {
+        return { error: new Error(error.message) }
+      }
+      if (data.session) {
+        setSession(data.session)
+        setUser(data.session.user)
+        return { error: null, needsConfirmation: false }
+      }
+      return { error: null, needsConfirmation: false }
     } catch (err: any) {
       return { error: err }
     }
@@ -229,6 +294,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setCurrency,
         refreshProfile,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
         signInWithPhone,
         verifyPhoneOtp,
         signOut,

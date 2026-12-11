@@ -14,6 +14,13 @@ import kotlinx.coroutines.launch
 
 data class AuthUiState(
     val isLoggedIn: Boolean = false,
+    val useEmailAuth: Boolean = true,
+    val isSignUp: Boolean = false,
+    val firstName: String = "",
+    val lastName: String = "",
+    val signupPhone: String = "",
+    val email: String = "",
+    val password: String = "",
     val countryCode: String = "+91",
     val phoneNumber: String = "",
     val otpCode: String = "",
@@ -44,6 +51,128 @@ class AuthViewModel(
                             userName = authState.fullName
                         )
                     }
+                }
+            }
+        }
+    }
+
+    fun onFirstNameChange(value: String) {
+        _uiState.update { it.copy(firstName = value, errorMessage = null, successMessage = null) }
+    }
+
+    fun onLastNameChange(value: String) {
+        _uiState.update { it.copy(lastName = value, errorMessage = null, successMessage = null) }
+    }
+
+    fun onSignupPhoneChange(value: String) {
+        _uiState.update { it.copy(signupPhone = value, errorMessage = null, successMessage = null) }
+    }
+
+    fun onEmailChange(email: String) {
+        _uiState.update { it.copy(email = email, errorMessage = null, successMessage = null) }
+    }
+
+    fun onPasswordChange(password: String) {
+        _uiState.update { it.copy(password = password, errorMessage = null, successMessage = null) }
+    }
+
+    fun setAuthMode(useEmail: Boolean) {
+        _uiState.update { it.copy(useEmailAuth = useEmail, errorMessage = null, successMessage = null) }
+    }
+
+    fun toggleSignUpMode() {
+        _uiState.update { it.copy(isSignUp = !it.isSignUp, errorMessage = null, successMessage = null) }
+    }
+
+    private fun extractSupabaseError(rawBody: String?, fallback: String): String {
+        if (rawBody.isNullOrBlank()) return fallback
+        return try {
+            val json = org.json.JSONObject(rawBody)
+            json.optString("msg")
+                .ifBlank { json.optString("error_description") }
+                .ifBlank { json.optString("message") }
+                .ifBlank { fallback }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    fun submitEmailAuth() {
+        val email = _uiState.value.email.trim()
+        val password = _uiState.value.password
+        val firstName = _uiState.value.firstName.trim()
+        val lastName = _uiState.value.lastName.trim()
+        val signupPhone = _uiState.value.signupPhone.trim()
+        if (_uiState.value.isSignUp && firstName.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Please enter your first name") }
+            return
+        }
+        if (email.isBlank() || !email.contains("@") || password.length < 6) {
+            _uiState.update { it.copy(errorMessage = "Enter a valid email and password (min 6 chars)") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            try {
+                val request = EmailAuthRequest(email = email, password = password)
+                if (_uiState.value.isSignUp) {
+                    val regRequest = RegisterRequest(
+                        email = email,
+                        password = password,
+                        firstName = firstName,
+                        lastName = lastName,
+                        phone = signupPhone
+                    )
+                    val regResponse = ApiService.create(sessionManager).registerWithEmail(regRequest)
+                    if (!regResponse.isSuccessful || regResponse.body()?.success != true) {
+                        val rawErr = regResponse.errorBody()?.string()
+                        val msg = extractSupabaseError(rawErr, regResponse.body()?.message ?: "Registration failed")
+                        _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
+                        return@launch
+                    }
+                }
+
+                val response = authService.signInWithEmail(request = request)
+
+                if (response.isSuccessful && response.body() != null) {
+                    val sessionResponse = response.body()!!
+                    val token = sessionResponse.accessToken
+                    if (!token.isNullOrBlank()) {
+                        sessionManager?.saveSession(sessionResponse)
+                        com.navi.smartai.expensetracker.data.repository.ExpenseRepository.getInstance().refreshFromNetwork()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isLoggedIn = true,
+                                errorMessage = null
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isSignUp = false,
+                                successMessage = "Account created! Check your email to confirm, then sign in."
+                            )
+                        }
+                    }
+                } else {
+                    val rawErr = response.errorBody()?.string()
+                    val msg = extractSupabaseError(rawErr, "Authentication failed")
+                    _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
+                }
+            } catch (e: Exception) {
+                val errMsg = if (e is java.net.ConnectException || e is java.net.SocketTimeoutException) {
+                    "Cannot reach server at ${ApiConfig.baseUrl}. Connect phone to the same Wi-Fi/hotspot as your PC and allow port 5001."
+                } else {
+                    e.localizedMessage ?: "Authentication failed"
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = errMsg
+                    )
                 }
             }
         }
@@ -138,6 +267,7 @@ class AuthViewModel(
                 if (response.isSuccessful && response.body() != null) {
                     val sessionResponse = response.body()!!
                     sessionManager?.saveSession(sessionResponse)
+                    com.navi.smartai.expensetracker.data.repository.ExpenseRepository.getInstance().refreshFromNetwork()
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -219,6 +349,7 @@ class AuthViewModel(
                     )
 
                     sessionManager?.saveSession(sessionResponse)
+                    com.navi.smartai.expensetracker.data.repository.ExpenseRepository.getInstance().refreshFromNetwork()
                     _uiState.update {
                         it.copy(
                             isLoggedIn = true,

@@ -4,9 +4,16 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Smartphone, ArrowRight, Loader2, Wallet, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
+import { Smartphone, Mail, Lock, User, ArrowRight, Loader2, Wallet, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
 
 export default function LoginPage() {
+  const [authMode, setAuthMode] = useState<'EMAIL' | 'PHONE'>('EMAIL')
+  const [isSignUp, setIsSignUp] = useState(false)
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [signupPhone, setSignupPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [countryCode, setCountryCode] = useState('+91')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [otp, setOtp] = useState('')
@@ -17,7 +24,7 @@ export default function LoginPage() {
   const [countdown, setCountdown] = useState(0)
 
   const router = useRouter()
-  const { signInWithGoogle, signInWithPhone, verifyPhoneOtp } = useAuth()
+  const { signInWithGoogle, signInWithEmail, signUpWithEmail, signInWithPhone, verifyPhoneOtp } = useAuth()
 
   useEffect(() => {
     let timer: NodeJS.Timeout
@@ -41,6 +48,48 @@ export default function LoginPage() {
     if (authErr) {
       setError(authErr.message)
       setLoading(false)
+    }
+  }
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim() || password.length < 6) {
+      setError('Please enter a valid email and a password of at least 6 characters')
+      return
+    }
+    setLoading(true)
+    setError(null)
+    setSuccessMsg(null)
+
+    if (isSignUp) {
+      if (!firstName.trim()) {
+        setError('Please enter your first name')
+        setLoading(false)
+        return
+      }
+      const { error: signUpErr, needsConfirmation } = await signUpWithEmail(email, password, {
+        firstName,
+        lastName,
+        phone: signupPhone,
+      })
+      if (signUpErr) {
+        setError(signUpErr.message)
+        setLoading(false)
+      } else if (needsConfirmation) {
+        setSuccessMsg('Account created! Check your email to confirm, then sign in.')
+        setIsSignUp(false)
+        setLoading(false)
+      } else {
+        router.push('/')
+      }
+    } else {
+      const { error: signInErr } = await signInWithEmail(email, password)
+      if (signInErr) {
+        setError(signInErr.message)
+        setLoading(false)
+      } else {
+        router.push('/')
+      }
     }
   }
 
@@ -173,10 +222,129 @@ export default function LoginPage() {
 
               <div className="relative flex items-center py-2">
                 <div className="flex-grow border-t border-border"></div>
-                <span className="flex-shrink-0 mx-4 text-muted-foreground text-xs uppercase tracking-wider font-semibold">Or with mobile</span>
+                <span className="flex-shrink-0 mx-4 text-muted-foreground text-xs uppercase tracking-wider font-semibold">Or sign in with</span>
                 <div className="flex-grow border-t border-border"></div>
               </div>
 
+              <div className="grid grid-cols-2 gap-2 p-1 bg-muted/50 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('EMAIL'); setError(null); setSuccessMsg(null) }}
+                  className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${authMode === 'EMAIL' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  Email & Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('PHONE'); setError(null); setSuccessMsg(null) }}
+                  className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${authMode === 'PHONE' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  Phone OTP
+                </button>
+              </div>
+
+              {authMode === 'EMAIL' ? (
+                <form onSubmit={handleEmailAuth} className="space-y-4">
+                  {isSignUp && (
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-sm font-medium mb-1.5 block text-foreground">First Name</label>
+                          <div className="relative">
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                              <User className="h-4 w-4 text-muted-foreground" />
+                            </div>
+                            <input
+                              type="text"
+                              value={firstName}
+                              onChange={(e) => setFirstName(e.target.value)}
+                              placeholder="First name"
+                              className="w-full pl-9 pr-3 h-11 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm font-medium"
+                              required
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium mb-1.5 block text-foreground">Last Name</label>
+                          <input
+                            type="text"
+                            value={lastName}
+                            onChange={(e) => setLastName(e.target.value)}
+                            placeholder="Last name"
+                            className="w-full px-3 h-11 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm font-medium"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium mb-1.5 block text-foreground">Phone Number</label>
+                        <div className="relative">
+                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <Smartphone className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                          <input
+                            type="tel"
+                            value={signupPhone}
+                            onChange={(e) => setSignupPhone(e.target.value)}
+                            placeholder="+91 98765 43210"
+                            className="w-full pl-9 pr-4 h-11 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm font-medium"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  <div>
+                    <label className="text-sm font-medium mb-1.5 block text-foreground">Email</label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <Mail className="h-5 w-5 text-muted-foreground" />
+                      </div>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full pl-10 pr-4 h-12 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm font-medium"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium mb-1.5 block text-foreground">Password</label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <Lock className="h-5 w-5 text-muted-foreground" />
+                      </div>
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full pl-10 pr-4 h-12 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary focus:outline-none transition-all text-sm font-medium"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 h-12 rounded-xl font-medium transition-all disabled:opacity-50 shadow-sm cursor-pointer"
+                  >
+                    {loading ? <Loader2 className="animate-spin" size={20} /> : (
+                      <>
+                        {isSignUp ? 'Create Account' : 'Sign In'}
+                        <ArrowRight size={18} />
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsSignUp(!isSignUp); setError(null) }}
+                    className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Create one"}
+                  </button>
+                </form>
+              ) : (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>
                   <label className="text-sm font-medium mb-1.5 block text-foreground">Phone Number</label>
@@ -221,6 +389,7 @@ export default function LoginPage() {
                   )}
                 </button>
               </form>
+              )}
             </div>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-6">

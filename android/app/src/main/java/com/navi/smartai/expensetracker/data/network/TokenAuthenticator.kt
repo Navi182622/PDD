@@ -51,17 +51,18 @@ class TokenAuthenticator(
                 }
             }
 
-            return if (refreshResult != null) {
+            val newToken = refreshResult?.accessToken
+            return if (refreshResult != null && !newToken.isNullOrBlank()) {
                 runBlocking {
                     sessionManager.updateTokens(
-                        accessToken = refreshResult.accessToken,
+                        accessToken = newToken,
                         refreshToken = refreshResult.refreshToken ?: refreshToken,
                         expiresAt = refreshResult.expiresAt
                     )
                 }
 
                 response.request.newBuilder()
-                    .header("Authorization", "Bearer ${refreshResult.accessToken}")
+                    .header("Authorization", "Bearer $newToken")
                     .build()
             } else {
                 runBlocking { sessionManager.clearSession() }

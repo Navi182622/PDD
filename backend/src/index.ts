@@ -68,7 +68,10 @@ app.use('/api/v1/whatif', whatifRoutes);
 // Global Error Handler (must be after routes)
 app.use(errorHandler);
 
-app.listen(port, () => {
-  console.log(`Server is running on http://localhost:${port}`);
+const host = '0.0.0.0';
+app.listen(Number(port), host, () => {
+  console.log(`Server is running on http://${host}:${port}`);
+  console.log(`Local development: http://localhost:${port}`);
+  console.log(`Android Emulator: http://10.0.2.2:${port}`);
   console.log(`Gemini API: ${process.env.GEMINI_API_KEY ? '✓ Configured' : '✗ Not configured (using fallbacks)'}`);
 });

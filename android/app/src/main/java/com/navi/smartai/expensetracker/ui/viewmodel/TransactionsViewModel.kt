@@ -84,4 +84,27 @@ class TransactionsViewModel(
     fun deleteTransaction(id: String) {
         repository.deleteTransaction(id)
     }
+
+    fun editTransaction(
+        id: String,
+        title: String,
+        merchant: String,
+        amount: Double,
+        type: com.navi.smartai.expensetracker.data.model.TransactionType,
+        category: ExpenseCategory,
+        paymentMethod: com.navi.smartai.expensetracker.data.model.PaymentMethod?,
+        date: String,
+        description: String,
+        categoryId: String? = null
+    ) {
+        repository.editTransaction(
+            id = id, title = title, merchant = merchant, amount = amount,
+            type = type, category = category, paymentMethod = paymentMethod,
+            date = date, description = description, categoryId = categoryId
+        )
+    }
+
+    fun refreshTransactions() {
+        repository.refreshFromNetwork()
+    }
 }

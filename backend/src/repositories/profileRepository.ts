@@ -2,12 +2,21 @@ import { supabase } from '../config/supabase';
 import { Profile } from '../types';
 
 export class ProfileRepository {
+  private async selectFromTable(table: 'profiles' | 'users', userId: string) {
+    return supabase.from(table).select('*').eq('id', userId).single();
+  }
+
   async findById(userId: string): Promise<Profile | null> {
-    const { data: profileData, error: profileErr } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .single();
+    let { data: profileData, error: profileErr } = await this.selectFromTable('profiles', userId);
+
+    // Fallback to legacy `users` table if `profiles` migration hasn't been applied yet
+    if (profileErr) {
+      const fallback = await this.selectFromTable('users', userId);
+      if (!fallback.error && fallback.data) {
+        profileData = fallback.data;
+        profileErr = null;
+      }
+    }
 
     if (!profileErr && profileData) {
       return {
@@ -38,11 +47,23 @@ export class ProfileRepository {
     delete payload.created_at;
     delete payload.phone; // not a DB column
 
-    const { data: profileData, error: profileErr } = await supabase
+    let { data: profileData, error: profileErr } = await supabase
       .from('profiles')
       .upsert({ id: userId, ...payload }, { onConflict: 'id' })
       .select()
       .single();
+
+    if (profileErr) {
+      const fallback = await supabase
+        .from('users')
+        .upsert({ id: userId, ...payload }, { onConflict: 'id' })
+        .select()
+        .single();
+      if (!fallback.error && fallback.data) {
+        profileData = fallback.data;
+        profileErr = null;
+      }
+    }
 
     if (!profileErr && profileData) {
       return {

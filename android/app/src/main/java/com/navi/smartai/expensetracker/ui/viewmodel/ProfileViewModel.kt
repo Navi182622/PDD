@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class ProfileUiState(
     val userProfile: UserProfile = UserProfile()
@@ -36,5 +37,11 @@ class ProfileViewModel(
 
     fun onCurrencyChange(currency: String) {
         repository.updateCurrency(currency)
+    }
+
+    fun updateProfile(name: String, phone: String) {
+        viewModelScope.launch {
+            repository.updateProfileDetails(name = name, phone = phone)
+        }
     }
 }

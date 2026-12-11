@@ -37,6 +37,7 @@ CREATE TABLE public.categories (
     user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     type transaction_type NOT NULL,
+    
     icon TEXT,
     color TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL

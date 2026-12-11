@@ -22,6 +22,8 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
+    outline = DarkBorder,
+    outlineVariant = DarkBorder,
     error = ExpenseRed,
     onError = Color.White
 )

@@ -4,17 +4,88 @@ import { supabase } from '../config/supabase';
 
 const router = Router();
 
+// POST /api/v1/auth/register - Create confirmed user via Admin API (bypasses Supabase SMTP rate limit)
+router.post('/register', async (req: Request, res: Response) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const firstName = String(req.body?.first_name || '').trim();
+    const lastName = String(req.body?.last_name || '').trim();
+    const phone = String(req.body?.phone || req.body?.phone_number || '').trim();
+    const combinedName = [firstName, lastName].filter(Boolean).join(' ').trim();
+    const fullName = combinedName || (req.body?.full_name ? String(req.body.full_name).trim() : email.split('@')[0]);
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
+    }
+
+    const { data, error } = await supabase.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        first_name: firstName || undefined,
+        last_name: lastName || undefined,
+        phone: phone || undefined,
+      }
+    });
+
+    if (error) {
+      const msg = error.message?.toLowerCase().includes('already')
+        ? 'An account with this email already exists. Please sign in.'
+        : error.message || 'Failed to create account';
+      return res.status(400).json({ success: false, message: msg });
+    }
+
+    const userId = data.user?.id;
+    if (userId) {
+      const profilePayload: Record<string, any> = {
+        id: userId,
+        email,
+        full_name: fullName,
+        currency: 'INR',
+      };
+      if (phone) {
+        profilePayload.phone_number = phone;
+      }
+      const { error: profErr } = await supabase
+        .from('profiles')
+        .upsert(profilePayload, { onConflict: 'id' });
+      if (profErr) {
+        await supabase.from('users').upsert(profilePayload, { onConflict: 'id' });
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Account created successfully',
+      data: { id: userId, email, full_name: fullName, phone }
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || 'Registration failed' });
+  }
+});
+
 // GET /api/v1/auth/me - Return authenticated user details
 router.get('/me', requireAuth, async (req: Request, res: Response) => {
   try {
     const user = req.user;
     
-    // Fetch latest profile from database (correct table: public.profiles)
-    const { data: profile } = await supabase
+    // Fetch latest profile from database (with fallback to legacy users table)
+    let { data: profile, error: profErr } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .maybeSingle();
+
+    if (profErr) {
+      const fallback = await supabase.from('users').select('*').eq('id', user.id).maybeSingle();
+      profile = fallback.data;
+    }
 
     res.json({
       success: true,
@@ -49,11 +120,21 @@ router.post('/sync', requireAuth, async (req: Request, res: Response) => {
     if (phone_number !== undefined) updates.phone_number = phone_number;
     if (avatar_url !== undefined) updates.avatar_url = avatar_url;
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('profiles')
       .upsert(updates, { onConflict: 'id' })
       .select()
       .single();
+
+    if (error) {
+      const fallback = await supabase
+        .from('users')
+        .upsert(updates, { onConflict: 'id' })
+        .select()
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       return res.status(400).json({ success: false, message: error.message });

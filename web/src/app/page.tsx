@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
+import { useRealtime } from '@/hooks/useRealtime'
 import { formatCurrency, formatRelativeTime, getCurrencySymbol } from '@/lib/formatters'
 import { Loader2, TrendingUp, TrendingDown, Wallet, Target, Receipt, Sparkles, List, Plus, X } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -38,7 +39,7 @@ interface DashboardData {
 }
 
 export default function Home() {
-  const { currency } = useAuth()
+  const { currency, user } = useAuth()
   const [data, setData] = useState<DashboardData | null>(null)
   const [aiInsights, setAiInsights] = useState<{ id: string, title: string, message: string }[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -81,6 +82,22 @@ export default function Home() {
   useEffect(() => {
     fetchDashboardData()
   }, [])
+
+  useRealtime({
+    table: 'transactions',
+    userId: user?.id,
+    onDataChange: () => {
+      fetchDashboardData()
+    },
+  })
+
+  useRealtime({
+    table: 'budgets',
+    userId: user?.id,
+    onDataChange: () => {
+      fetchDashboardData()
+    },
+  })
 
   const handleSaveBudget = async (e: React.FormEvent) => {
     e.preventDefault()

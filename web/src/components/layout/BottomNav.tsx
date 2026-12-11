@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Home, List, PlusCircle, Sparkles, User } from "lucide-react";
+import { Home, List, PlusCircle, BarChart3, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// Mobile bottom nav: 5 primary tabs only
+// Mobile bottom nav: exactly 5 primary tabs (Home, Transactions, Add, Analytics, Profile)
 const navItems = [
   { name: "Home", href: "/", icon: Home },
   { name: "Transactions", href: "/transactions", icon: List },
   { name: "Add", href: "/add", icon: PlusCircle, isCenter: true },
-  { name: "AI", href: "/ai", icon: Sparkles },
+  { name: "Analytics", href: "/analytics", icon: BarChart3 },
   { name: "Profile", href: "/profile", icon: User },
 ];
 

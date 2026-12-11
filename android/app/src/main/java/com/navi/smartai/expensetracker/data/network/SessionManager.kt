@@ -70,7 +70,7 @@ class SessionManager private constructor(private val context: Context) {
             ?: user?.userMetadata?.get("picture") as? String
 
         context.dataStore.edit { preferences ->
-            preferences[KEY_ACCESS_TOKEN] = response.accessToken
+            response.accessToken?.let { preferences[KEY_ACCESS_TOKEN] = it }
             response.refreshToken?.let { preferences[KEY_REFRESH_TOKEN] = it }
             response.expiresAt?.let { preferences[KEY_EXPIRES_AT] = it }
             user?.id?.let { preferences[KEY_USER_ID] = it }

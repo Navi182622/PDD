@@ -15,7 +15,12 @@ router.get('/', async (req: Request, res: Response) => {
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
-    if (error) throw error;
+    if (error) {
+      if (error.message?.includes('schema cache') || error.code === 'PGRST205') {
+        return res.json({ success: true, data: [], migrationRequired: true });
+      }
+      throw error;
+    }
     res.json({ success: true, data: data || [] });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message || 'Failed to fetch goals' });
@@ -66,7 +71,15 @@ router.post('/', async (req: Request, res: Response) => {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.message?.includes('schema cache') || error.code === 'PGRST205') {
+        return res.status(503).json({
+          success: false,
+          message: 'Goals table is not created in Supabase yet. Run database/migrations/003_create_goals_subscriptions.sql in Supabase SQL Editor.'
+        });
+      }
+      throw error;
+    }
     res.status(201).json({ success: true, data, message: 'Goal created' });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });

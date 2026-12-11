@@ -1,6 +1,8 @@
 package com.navi.smartai.expensetracker.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,8 +12,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +39,7 @@ import java.util.Locale
 fun HomeScreen(
     homeViewModel: HomeViewModel,
     onSeeAllClick: () -> Unit,
+    onNavigateFeature: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by homeViewModel.uiState.collectAsState()
@@ -165,7 +174,7 @@ fun HomeScreen(
                     amount = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.totalIncome)}",
                     icon = Icons.Default.ArrowUpward,
                     iconColor = IncomeGreen,
-                    bgColor = IncomeGreenLight,
+                    bgColor = IncomeGreen.copy(alpha = 0.14f),
                     modifier = Modifier.weight(1f)
                 )
                 MetricCard(
@@ -173,15 +182,15 @@ fun HomeScreen(
                     amount = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.totalExpenses)}",
                     icon = Icons.Default.ArrowDownward,
                     iconColor = ExpenseRed,
-                    bgColor = ExpenseRedLight,
+                    bgColor = ExpenseRed.copy(alpha = 0.14f),
                     modifier = Modifier.weight(1f)
                 )
                 MetricCard(
                     title = "Budget",
                     amount = "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", budget.budgetLimit)}",
                     icon = Icons.Default.AccountBalance,
-                    iconColor = IndigoPrimary,
-                    bgColor = IndigoPrimary.copy(alpha = 0.1f),
+                    iconColor = IndigoSecondary,
+                    bgColor = IndigoSecondary.copy(alpha = 0.14f),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -193,7 +202,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
                     modifier = Modifier
@@ -247,6 +256,46 @@ fun HomeScreen(
             val insightMessage = uiState.aiInsights.firstOrNull()?.message
                 ?: "Start tracking your expenses to get personalized AI insights."
             AIInsightCard(insightText = insightMessage)
+        }
+
+        // Smart Features Hub (matches Web Sidebar features)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Smart Features",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FeatureTile("AI Coach", Icons.Default.AutoAwesome, AiPurple, Modifier.weight(1f)) {
+                        onNavigateFeature("ai_coach")
+                    }
+                    FeatureTile("Budgets", Icons.Default.Wallet, IndigoSecondary, Modifier.weight(1f)) {
+                        onNavigateFeature("budgets")
+                    }
+                    FeatureTile("Goals", Icons.Default.Flag, IncomeGreen, Modifier.weight(1f)) {
+                        onNavigateFeature("goals")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FeatureTile("Subscriptions", Icons.Default.CreditCard, AiTeal, Modifier.weight(1f)) {
+                        onNavigateFeature("subscriptions")
+                    }
+                    FeatureTile("Health Score", Icons.Default.Favorite, ExpenseRed, Modifier.weight(1f)) {
+                        onNavigateFeature("financial_health")
+                    }
+                    FeatureTile("What-If", Icons.Default.Tune, IndigoPrimary, Modifier.weight(1f)) {
+                        onNavigateFeature("whatif")
+                    }
+                }
+            }
         }
 
         // Recent Transactions Header
@@ -399,7 +448,7 @@ private fun MetricCard(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -437,6 +486,45 @@ private fun MetricCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeatureTile(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
             )
         }
     }
