@@ -55,15 +55,22 @@ jobs:
           NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
         run: |
           npm --prefix backend run build
-          nohup node backend/dist/index.js > backend.log 2>&1 &
+          nohup node backend/dist/index.js </dev/null > backend.log 2>&1 &
           npm --prefix web run build
-          nohup npm --prefix web run start > web.log 2>&1 &
+          (cd web && nohup npx next start -H 127.0.0.1 -p 3000 </dev/null > ../web.log 2>&1 &)
+          READY=0
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:5001/api/v1/health && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+              READY=1
               break
             fi
             sleep 2
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "=== backend.log ===" && cat backend.log || true
+            echo "=== web.log ===" && cat web.log || true
+            exit 1
+          fi
 
       - name: Install Selenium Python dependencies
         run: pip install -r tests/selenium/requirements.txt
@@ -200,15 +207,22 @@ jobs:
           NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
         run: |
           npm --prefix backend ci && npm --prefix backend run build
-          nohup node backend/dist/index.js > backend.log 2>&1 &
+          nohup node backend/dist/index.js </dev/null > backend.log 2>&1 &
           npm --prefix web ci && npm --prefix web run build
-          nohup npm --prefix web run start > web.log 2>&1 &
+          (cd web && nohup npx next start -H 127.0.0.1 -p 3000 </dev/null > ../web.log 2>&1 &)
+          READY=0
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:5001/api/v1/health && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+              READY=1
               break
             fi
             sleep 2
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "=== backend.log ===" && cat backend.log || true
+            echo "=== web.log ===" && cat web.log || true
+            exit 1
+          fi
 
       - name: Install Load Testing dependencies & Run 350 Load Cases
         run: |
@@ -266,15 +280,22 @@ jobs:
           NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
         run: |
           npm --prefix backend ci && npm --prefix backend run build
-          nohup node backend/dist/index.js > backend.log 2>&1 &
+          nohup node backend/dist/index.js </dev/null > backend.log 2>&1 &
           npm --prefix web ci && npm --prefix web run build
-          nohup npm --prefix web run start > web.log 2>&1 &
+          (cd web && nohup npx next start -H 127.0.0.1 -p 3000 </dev/null > ../web.log 2>&1 &)
+          READY=0
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:5001/api/v1/health && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+              READY=1
               break
             fi
             sleep 2
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "=== backend.log ===" && cat backend.log || true
+            echo "=== web.log ===" && cat web.log || true
+            exit 1
+          fi
 
       - name: Run OWASP ZAP Baseline Scan (Non-Destructive)
         run: |
