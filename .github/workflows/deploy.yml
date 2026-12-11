@@ -41,44 +41,37 @@ jobs:
           cache: pip
       - uses: browser-actions/setup-chrome@v1
 
-      - name: Install Backend & Web dependencies
-        run: |
-          npm --prefix backend ci
-          npm --prefix web ci
-
-      - name: Build & Start Backend + Web locally
+      - name: Install & Build Backend + Web
         env:
-          PORT: "5001"
-          SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
         run: |
-          npm --prefix backend run build
-          nohup node backend/dist/index.js </dev/null > backend.log 2>&1 &
-          npm --prefix web run build
-          (cd web && nohup npx next start -H 127.0.0.1 -p 3000 </dev/null > ../web.log 2>&1 &)
-          READY=0
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
-              READY=1
-              break
-            fi
-            sleep 2
-          done
-          if [ "$READY" -ne 1 ]; then
-            echo "=== backend.log ===" && cat backend.log || true
-            echo "=== web.log ===" && cat web.log || true
-            exit 1
-          fi
+          npm --prefix backend ci && npm --prefix backend run build
+          npm --prefix web ci && npm --prefix web run build
 
       - name: Install Selenium Python dependencies
         run: pip install -r tests/selenium/requirements.txt
 
-      - name: Run Selenium Web Test Suite (361 cases)
+      - name: Start Servers & Run Selenium Web Test Suite (361 cases)
         env:
           HEADLESS: "true"
+          PORT: "5001"
+          SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: |
+          node backend/dist/index.js > backend.log 2>&1 &
+          BACK_PID=$!
+          (cd web && npx next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
+          WEB_PID=$!
+          trap 'kill $BACK_PID $WEB_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null
+          curl -sf http://127.0.0.1:3000/login >/dev/null
           mkdir -p reports/selenium
           pytest tests/selenium/test_selenium.py \
             --junitxml=reports/selenium/junit.xml \
@@ -198,35 +191,34 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
-      - name: Install, Build & Start Backend + Web locally
+      - name: Install & Build Backend + Web
+        env:
+          NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
+        run: |
+          npm --prefix backend ci && npm --prefix backend run build
+          npm --prefix web ci && npm --prefix web run build
+
+      - name: Install Load Testing dependencies, Start Servers & Run 350 Load Cases
         env:
           PORT: "5001"
           SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
         run: |
-          npm --prefix backend ci && npm --prefix backend run build
-          nohup node backend/dist/index.js </dev/null > backend.log 2>&1 &
-          npm --prefix web ci && npm --prefix web run build
-          (cd web && nohup npx next start -H 127.0.0.1 -p 3000 </dev/null > ../web.log 2>&1 &)
-          READY=0
+          pip install -r tests/load/requirements.txt
+          node backend/dist/index.js > backend.log 2>&1 &
+          BACK_PID=$!
+          (cd web && npx next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
+          WEB_PID=$!
+          trap 'kill $BACK_PID $WEB_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
-              READY=1
               break
             fi
             sleep 2
           done
-          if [ "$READY" -ne 1 ]; then
-            echo "=== backend.log ===" && cat backend.log || true
-            echo "=== web.log ===" && cat web.log || true
-            exit 1
-          fi
-
-      - name: Install Load Testing dependencies & Run 350 Load Cases
-        run: |
-          pip install -r tests/load/requirements.txt
+          curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null
+          curl -sf http://127.0.0.1:3000/login >/dev/null
           python tests/load/scenarios/run_load_suite.py
 
       - name: Write Load Testing Job Summary
@@ -271,34 +263,34 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
-      - name: Install, Build & Start Backend + Web locally
+      - name: Install & Build Backend + Web
+        env:
+          NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
+        run: |
+          npm --prefix backend ci && npm --prefix backend run build
+          npm --prefix web ci && npm --prefix web run build
+
+      - name: Start Servers, Run OWASP ZAP & 350 DAST Security Probes
         env:
           PORT: "5001"
           SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_API_URL: "http://127.0.0.1:5001/api/v1"
         run: |
-          npm --prefix backend ci && npm --prefix backend run build
-          nohup node backend/dist/index.js </dev/null > backend.log 2>&1 &
-          npm --prefix web ci && npm --prefix web run build
-          (cd web && nohup npx next start -H 127.0.0.1 -p 3000 </dev/null > ../web.log 2>&1 &)
-          READY=0
+          pip install -r tests/dast/requirements.txt
+          node backend/dist/index.js > backend.log 2>&1 &
+          BACK_PID=$!
+          (cd web && npx next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
+          WEB_PID=$!
+          trap 'kill $BACK_PID $WEB_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null && curl -sf http://127.0.0.1:3000/login >/dev/null; then
-              READY=1
               break
             fi
             sleep 2
           done
-          if [ "$READY" -ne 1 ]; then
-            echo "=== backend.log ===" && cat backend.log || true
-            echo "=== web.log ===" && cat web.log || true
-            exit 1
-          fi
-
-      - name: Run OWASP ZAP Baseline Scan (Non-Destructive)
-        run: |
+          curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null
+          curl -sf http://127.0.0.1:3000/login >/dev/null
           mkdir -p reports/dast-security
           chmod 777 reports/dast-security
           docker run --rm --network host -v "${{ github.workspace }}/reports/dast-security:/zap/wrk:rw" \
@@ -307,10 +299,6 @@ jobs:
             -J zap_report.json \
             -r zap_report.html \
             -I || [ -f reports/dast-security/zap_report.json ]
-
-      - name: Run 350 DAST Security Probes & Generate Excel Report
-        run: |
-          pip install -r tests/dast/requirements.txt
           python tests/dast/zap/run_dast.py
 
       - name: Write DAST Job Summary
