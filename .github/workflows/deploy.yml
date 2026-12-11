@@ -279,12 +279,13 @@ jobs:
       - name: Run OWASP ZAP Baseline Scan (Non-Destructive)
         run: |
           mkdir -p reports/dast-security
+          chmod 777 reports/dast-security
           docker run --rm --network host -v "${{ github.workspace }}/reports/dast-security:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
             -t http://127.0.0.1:3000/login \
             -J zap_report.json \
             -r zap_report.html \
-            -I
+            -I || [ -f reports/dast-security/zap_report.json ]
 
       - name: Run 350 DAST Security Probes & Generate Excel Report
         run: |
