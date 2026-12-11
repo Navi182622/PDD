@@ -24,13 +24,19 @@ class LoginPage(BasePage):
         return self
 
     def switch_to_phone(self) -> None:
-        self.wait_clickable(self.PHONE_TAB).click()
+        el = self.wait_clickable(self.PHONE_TAB)
+        self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
+        el.click()
 
     def switch_to_email(self) -> None:
-        self.wait_clickable(self.EMAIL_TAB).click()
+        el = self.wait_clickable(self.EMAIL_TAB)
+        self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
+        el.click()
 
     def toggle_signup(self) -> None:
-        self.wait_clickable(self.TOGGLE_SIGNUP_BTN).click()
+        el = self.wait_clickable(self.TOGGLE_SIGNUP_BTN)
+        self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
+        el.click()
 
     def login(self, email: str, password: str) -> None:
         em = self.wait_visible(self.EMAIL_INPUT)

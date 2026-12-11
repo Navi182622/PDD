@@ -75,6 +75,7 @@ jobs:
           mkdir -p reports/selenium
           pytest tests/selenium/test_selenium.py \
             --junitxml=reports/selenium/junit.xml \
+            --tb=short \
             -v
 
       - name: Write Selenium Job Summary
