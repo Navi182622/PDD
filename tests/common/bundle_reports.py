@@ -21,6 +21,10 @@ SUMMARY_SOURCES = [
 
 def _read_summary_row(xlsx_path: Path) -> Dict[str, Any]:
     if not xlsx_path.exists():
+        alt = next(Path("reports").rglob(xlsx_path.name), None)
+        if alt is not None:
+            xlsx_path = alt
+    if not xlsx_path.exists():
         return {
             "Total Tests": 0,
             "Passed": 0,

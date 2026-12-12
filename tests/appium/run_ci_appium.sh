@@ -23,3 +23,8 @@ pytest tests/appium/test_appium.py \
   --junitxml=reports/appium/junit.xml \
   --tb=short \
   -v
+
+if [ -d "android/app/build/test-results/testDebugUnitTest" ]; then
+  mkdir -p reports/appium/native-unit-tests
+  cp -r android/app/build/test-results/testDebugUnitTest/* reports/appium/native-unit-tests/ || true
+fi
