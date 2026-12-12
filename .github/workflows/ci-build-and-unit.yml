@@ -23,7 +23,9 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm --prefix backend ci
       - run: npm --prefix backend run build
-      - run: echo "Backend Typecheck & Build: **PASS**" >> "$GITHUB_STEP_SUMMARY"
+      - name: Write Summary
+        run: |
+          echo "Backend Typecheck & Build: PASS" >> "$GITHUB_STEP_SUMMARY"
 
   web-build:
     name: Web Typecheck & Next.js Build
@@ -42,7 +44,9 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://kjcjjgsqarjavsccnzlr.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtqY2pqZ3NxYXJqYXZzY2NuemxyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcwNzA4NDUsImV4cCI6MjEwMjY0Njg0NX0.70oQrA2PvzUz7nZkNVBEJNMjrGBr4h4CUocQ4gvOS5U' }}
         run: npm --prefix web run build
-      - run: echo "Web Typecheck & Next.js Build: **PASS**" >> "$GITHUB_STEP_SUMMARY"
+      - name: Write Summary
+        run: |
+          echo "Web Typecheck & Next.js Build: PASS" >> "$GITHUB_STEP_SUMMARY"
 
   android-unit-tests:
     name: Android Native Unit Tests
@@ -63,4 +67,6 @@ jobs:
         with:
           name: android-unit-test-results
           path: android/app/build/test-results/testDebugUnitTest/
-      - run: echo "Android Native Unit Tests: **PASS**" >> "$GITHUB_STEP_SUMMARY"
+      - name: Write Summary
+        run: |
+          echo "Android Native Unit Tests: PASS" >> "$GITHUB_STEP_SUMMARY"
