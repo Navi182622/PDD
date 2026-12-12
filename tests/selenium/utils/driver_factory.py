@@ -18,5 +18,5 @@ def create_chrome_driver(width: int = 1440, height: int = 900) -> webdriver.Chro
     options.add_argument("--remote-allow-origins=*")
     options.add_argument(f"--window-size={width},{height}")
     driver = webdriver.Chrome(options=options)
-    driver.set_page_load_timeout(25)
+    driver.set_page_load_timeout(45)
     return driver
