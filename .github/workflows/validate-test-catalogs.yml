@@ -1,0 +1,61 @@
+name: Test Catalog & Automation Integrity
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate-catalogs:
+    name: Validate Test Catalogs & Python Suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install openpyxl
+
+      - name: Compile-Check All Python Test Scripts
+        run: |
+          python -m py_compile \
+            tests/generate_test_cases.py \
+            tests/common/excel_reporter.py \
+            tests/common/bundle_reports.py \
+            tests/selenium/test_selenium.py \
+            tests/appium/test_appium.py \
+            tests/load/locustfile.py \
+            tests/load/scenarios/run_load_suite.py \
+            tests/dast/zap/run_dast.py
+
+      - name: Verify Unique Test Case Counts & Excel Workbooks
+        run: |
+          python - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          from openpyxl import load_workbook
+
+          expected = [
+              ("selenium_test_cases", 351),
+              ("appium_test_cases", 351),
+              ("load_test_cases", 350),
+              ("dast_test_cases", 350),
+          ]
+          print("# Test Catalog Integrity Summary\n")
+          print("| Suite | Cases | Unique IDs | Min Required | Excel Workbook | Status |")
+          print("|---|---:|---:|---:|---|---|")
+          for stem, minimum in expected:
+              jpath = Path("test-cases") / f"{stem}.json"
+              xpath = Path("test-cases") / f"{stem}.xlsx"
+              assert jpath.exists(), f"Missing {jpath}"
+              assert xpath.exists(), f"Missing {xpath}"
+              data = json.loads(jpath.read_text(encoding="utf-8"))
+              ids = [row["Test ID"] for row in data]
+              assert len(ids) == len(set(ids)), f"Duplicate Test IDs in {stem}"
+              assert len(data) >= minimum, f"{stem} has {len(data)} < {minimum}"
+              wb = load_workbook(xpath, read_only=True)
+              wb.close()
+              print(f"| {stem} | {len(data)} | {len(set(ids))} | {minimum} | Present | PASS |")
+          EOF
