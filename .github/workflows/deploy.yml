@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "22"
   PYTHON_VERSION: "3.11"
   BASE_URL: "http://127.0.0.1:3000"
   API_BASE_URL: "http://127.0.0.1:5001/api/v1"
@@ -139,7 +139,7 @@ jobs:
           npm install -g appium@2
           appium --version
           if ! appium driver list --installed 2>&1 | grep -qi uiautomator2; then
-            appium driver install uiautomator2
+            appium driver install uiautomator2@3.9.5
           fi
           pip install -r tests/appium/requirements.txt
 
