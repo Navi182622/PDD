@@ -159,23 +159,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 600
-          script: |
-            mkdir -p reports/appium
-            nohup appium --address 127.0.0.1 --port 4723 > reports/appium/appium_server.log 2>&1 &
-            for i in $(seq 1 30); do
-              if curl -sf http://127.0.0.1:4723/status >/dev/null; then
-                break
-              fi
-              sleep 1
-            done
-            if ! curl -sf http://127.0.0.1:4723/status >/dev/null; then
-              echo "=== APPIUM SERVER FAILED TO START ==="
-              cat reports/appium/appium_server.log || true
-              exit 1
-            fi
-            pytest tests/appium/test_appium.py \
-              --junitxml=reports/appium/junit.xml \
-              -v
+          script: bash tests/appium/run_ci_appium.sh
 
       - name: Write Appium Job Summary
         if: always()
