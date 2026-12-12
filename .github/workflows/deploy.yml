@@ -61,7 +61,7 @@ jobs:
         run: |
           node backend/dist/index.js > backend.log 2>&1 &
           BACK_PID=$!
-          (cd web && npx next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
+          (cd web && ./node_modules/.bin/next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
           WEB_PID=$!
           trap 'kill $BACK_PID $WEB_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
@@ -70,8 +70,16 @@ jobs:
             fi
             sleep 2
           done
-          curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null
-          curl -sf http://127.0.0.1:3000/login >/dev/null
+          if ! curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null; then
+            echo "=== BACKEND FAILED TO START ==="
+            cat backend.log || true
+            exit 1
+          fi
+          if ! curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            echo "=== WEB FAILED TO START ==="
+            cat web.log || true
+            exit 1
+          fi
           mkdir -p reports/selenium
           pytest tests/selenium/test_selenium.py \
             --junitxml=reports/selenium/junit.xml \
@@ -129,7 +137,10 @@ jobs:
       - name: Install Appium 2 & UiAutomator2 + Python deps
         run: |
           npm install -g appium@2
-          appium driver install uiautomator2
+          appium --version
+          if ! appium driver list --installed 2>&1 | grep -qi uiautomator2; then
+            appium driver install uiautomator2
+          fi
           pip install -r tests/appium/requirements.txt
 
       - name: Run Appium Mobile Suite on Android Emulator (361 cases)
@@ -142,7 +153,17 @@ jobs:
           script: |
             mkdir -p reports/appium
             nohup appium --address 127.0.0.1 --port 4723 > reports/appium/appium_server.log 2>&1 &
-            sleep 5
+            for i in $(seq 1 30); do
+              if curl -sf http://127.0.0.1:4723/status >/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+            if ! curl -sf http://127.0.0.1:4723/status >/dev/null; then
+              echo "=== APPIUM SERVER FAILED TO START ==="
+              cat reports/appium/appium_server.log || true
+              exit 1
+            fi
             pytest tests/appium/test_appium.py \
               --junitxml=reports/appium/junit.xml \
               -v
@@ -208,7 +229,7 @@ jobs:
           pip install -r tests/load/requirements.txt
           node backend/dist/index.js > backend.log 2>&1 &
           BACK_PID=$!
-          (cd web && npx next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
+          (cd web && ./node_modules/.bin/next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
           WEB_PID=$!
           trap 'kill $BACK_PID $WEB_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
@@ -217,8 +238,16 @@ jobs:
             fi
             sleep 2
           done
-          curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null
-          curl -sf http://127.0.0.1:3000/login >/dev/null
+          if ! curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null; then
+            echo "=== BACKEND FAILED TO START ==="
+            cat backend.log || true
+            exit 1
+          fi
+          if ! curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            echo "=== WEB FAILED TO START ==="
+            cat web.log || true
+            exit 1
+          fi
           python tests/load/scenarios/run_load_suite.py
 
       - name: Write Load Testing Job Summary
@@ -280,7 +309,7 @@ jobs:
           pip install -r tests/dast/requirements.txt
           node backend/dist/index.js > backend.log 2>&1 &
           BACK_PID=$!
-          (cd web && npx next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
+          (cd web && ./node_modules/.bin/next start -H 127.0.0.1 -p 3000 > ../web.log 2>&1) &
           WEB_PID=$!
           trap 'kill $BACK_PID $WEB_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
@@ -289,8 +318,16 @@ jobs:
             fi
             sleep 2
           done
-          curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null
-          curl -sf http://127.0.0.1:3000/login >/dev/null
+          if ! curl -sf http://127.0.0.1:5001/api/v1/health >/dev/null; then
+            echo "=== BACKEND FAILED TO START ==="
+            cat backend.log || true
+            exit 1
+          fi
+          if ! curl -sf http://127.0.0.1:3000/login >/dev/null; then
+            echo "=== WEB FAILED TO START ==="
+            cat web.log || true
+            exit 1
+          fi
           mkdir -p reports/dast-security
           chmod 777 reports/dast-security
           docker run --rm --network host -v "${{ github.workspace }}/reports/dast-security:/zap/wrk:rw" \

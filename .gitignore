@@ -32,5 +32,6 @@ backend/src/**/*.map
 __pycache__/
 .pytest_cache/
 reports/
+*.traineddata
 
 
