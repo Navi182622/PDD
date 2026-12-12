@@ -426,6 +426,8 @@ jobs:
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Install & Build Web Static Export for GitHub Pages
         env:
